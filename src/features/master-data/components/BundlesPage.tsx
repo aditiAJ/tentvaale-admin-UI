@@ -311,13 +311,18 @@ export function BundlesPage() {
                     <p className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase">
                       What&apos;s inside
                     </p>
+                    {bundle.components.some((component) => component.sectionName) ? (
+                      <p className="mb-1.5 text-xs font-medium">
+                        {[...new Set(bundle.components.flatMap((c) => (c.sectionName ? [c.sectionName] : [])))].join(" · ")}
+                      </p>
+                    ) : null}
                     {preview.length === 0 ? (
                       <p className="text-xs text-muted-foreground">No products yet.</p>
                     ) : (
                       <ul className="space-y-1.5">
-                        {preview.map((component) => (
+                        {preview.map((component, position) => (
                           <li
-                            key={`${component.productId}:${component.variantId ?? ""}`}
+                            key={`${component.productId}:${component.variantId ?? ""}:${position}`}
                             className={cn("flex items-center gap-2 text-xs", !component.active && "opacity-60")}
                             title={component.active ? undefined : "Inactive product"}
                           >

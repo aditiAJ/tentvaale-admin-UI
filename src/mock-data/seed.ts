@@ -361,7 +361,7 @@ export const SEED_FEATURED_COLLECTIONS: FeaturedCollectionRecord[] = withCollect
  * BundleComponentView (name, SKU, active) when bundles are listed.
  */
 export type BundleRecord = Omit<BundleView, "components" | "occasions"> & {
-  components: { productId: string; quantity: number }[];
+  components: { productId: string; quantity: number; sectionName?: string }[];
   /** Occasion ids; resolved into names, in the occasions' own order, on read. */
   occasionIds: string[];
 };

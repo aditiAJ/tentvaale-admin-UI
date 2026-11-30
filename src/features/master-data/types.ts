@@ -492,6 +492,8 @@ export interface BundleComponentView {
   /** Set for a product that has variants: the one this line is. */
   variantId?: string | null;
   variantName?: string | null;
+  /** The part of the event this line is for ("Entry Gate"); null for a line in no section. */
+  sectionName?: string | null;
   /** The only alternatives a customer may swap this line for (curated by staff). */
   swapOptions?: BundleSwapView[];
 }
@@ -800,16 +802,16 @@ export type UpdateTruckRequest = CreateTruckRequest;
 export interface CreateBundleRequest extends BundleStorefrontDetails {
   name: string;
   /**
-   * The complete component list. At least one; each product at most once —
-   * adding more of a product means raising its quantity, not a second entry.
-   * On update, a product left out is removed from the bundle only. A product with variants
-   * must name one; each line may list curated swap options.
+   * The complete component list, at least one, in the order the storefront shows it. A product may be
+   * listed more than once. On update, a line left out is removed from the bundle only. A product with
+   * variants must name one; each line may list curated swap options and may sit in a section.
    */
   components: {
     productId: string;
     variantId?: string;
     quantity: number;
     swapOptions?: { productId: string; variantId?: string }[];
+    sectionName?: string;
   }[];
   /**
    * Ignored by the real backend: a bundle's price is derived from its items (ADR-005), so it is

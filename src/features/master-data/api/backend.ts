@@ -1333,6 +1333,7 @@ interface WireBundleItem {
   quantity: number;
   rateType?: WireProduct["rateType"];
   productActive: boolean;
+  sectionName?: string | null;
   swapOptions: WireBundleSwap[];
 }
 
@@ -1475,6 +1476,7 @@ function bundleFromWire(bundle: WireBundle, occasions: Map<number, WireOccasion>
       active: item.productActive,
       variantId: item.variantId == null ? null : String(item.variantId),
       variantName: item.variantName ?? null,
+      sectionName: item.sectionName ?? null,
       swapOptions: item.swapOptions.map((swap) => ({
         productId: String(swap.productId),
         productName: swap.productName,
@@ -1511,6 +1513,7 @@ function bundleBody(request: CreateBundleRequest) {
       productId: Number(component.productId),
       variantId: component.variantId ? Number(component.variantId) : undefined,
       quantity: component.quantity,
+      sectionName: component.sectionName || undefined,
       swapOptions: (component.swapOptions ?? []).map((swap) => ({
         productId: Number(swap.productId),
         variantId: swap.variantId ? Number(swap.variantId) : undefined,
