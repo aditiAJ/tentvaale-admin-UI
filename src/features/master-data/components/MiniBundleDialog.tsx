@@ -16,7 +16,7 @@ import {
 } from "@/features/master-data/api";
 import { miniBundleKeys, saveMiniBundle, type MiniBundle } from "@/features/master-data/api/miniBundles";
 import { mediaFromUrl } from "@/features/master-data/api/backend";
-import { addBundleComponent } from "@/features/master-data/bundles";
+import { addMiniBundleItem } from "@/features/master-data/miniBundleItems";
 import { miniBundlePrice } from "@/features/master-data/miniBundlePrice";
 import { unitLabel } from "@/features/master-data/storefront";
 import { choosableVariants } from "@/features/master-data/variants";
@@ -260,9 +260,9 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
       setPickError(parsed.error.issues[0]?.message ?? "Enter a quantity");
       return;
     }
-    // The bundle's rule: the same product and variant twice is one line with the quantities added.
+    // The same product and variant twice is one line with the quantities added.
     const current = getValues("components");
-    const merged = addBundleComponent(
+    const merged = addMiniBundleItem(
       current.map((line) => ({
         productId: line.productId,
         variantId: line.variantId || undefined,
