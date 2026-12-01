@@ -3,6 +3,7 @@
 import { Check, Pencil } from "lucide-react";
 import type { BundleView, MediaAsset } from "@/features/master-data/types";
 import { quantityLabel } from "@/features/master-data/storefront";
+import { groupBySection } from "@/features/master-data/bundles";
 import { MediaThumb } from "@/features/master-data/components/MediaThumb";
 import { formatMoney } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,8 @@ export function BundleDetailsDialog({
   onEdit?: () => void;
 }) {
   const pieces = bundle.components.reduce((sum, component) => sum + component.quantity, 0);
+  const groups = groupBySection(bundle.components);
+  const sectioned = groups.some((group) => group.name !== null);
   const discounted = (bundle.discountPercent ?? 0) > 0 && bundle.discountedPrice;
 
   return (
@@ -113,10 +116,14 @@ export function BundleDetailsDialog({
               No products in this bundle yet.
             </p>
           ) : (
+            <div className="space-y-4">
+              {groups.map((group) => (
+                <div key={group.name ?? ""} className="space-y-2">
+                  {sectioned ? <h4 className="text-sm font-semibold">{group.name ?? "Other items"}</h4> : null}
             <ul className="space-y-2">
-              {bundle.components.map((component) => (
+              {group.lines.map((component, position) => (
                 <li
-                  key={`${component.productId}:${component.variantId ?? ""}`}
+                  key={`${component.productId}:${component.variantId ?? ""}:${position}`}
                   className={`flex items-start gap-3 rounded-lg border border-border bg-background p-2.5 ${component.active ? "" : "opacity-60"}`}
                 >
                   <MediaThumb media={productMedia.get(component.productId)} className="size-12 rounded-md" />
@@ -144,6 +151,9 @@ export function BundleDetailsDialog({
                 </li>
               ))}
             </ul>
+                </div>
+              ))}
+            </div>
           )}
         </section>
       </div>

@@ -32,6 +32,7 @@ import { Input, Select } from "@/components/ui/input";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { formatCount } from "@/components/ui/stat";
 import { UnitTag, useProductUnits } from "@/features/master-data/units";
+import { WarehouseLocationBrowser } from "@/features/master-data/components/WarehouseLocationBrowser";
 import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 const lineKey = (line: { productId: string; variantId: string | null }) => `${line.productId}:${line.variantId ?? ""}`;
@@ -504,6 +505,113 @@ function errorText(error: unknown, fallback: string) {
 
 const wholeNumber = (text: string) => (text.trim() !== "" && Number.isInteger(Number(text)) ? Number(text) : null);
 
+/** The most products listed at once; searching narrows the rest. */
+const LINE_LIMIT = 50;
+
+/**
+ * The warehouse's stock lines that still have units without a location, as a searchable list. Once one is chosen the
+ * list gives way to it, with a button to choose again.
+ */
+function StockLinePicker({
+  lines,
+  pending,
+  value,
+  onChange,
+}: {
+  lines: WarehouseProductView[] | undefined;
+  pending: boolean;
+  /** The chosen line's key; "" for none. */
+  value: string;
+  onChange: (key: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const chosen = lines?.find((entry) => lineKey(entry) === value);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (lines ?? []).filter(
+    (entry) =>
+      unplacedOf(entry) > 0 &&
+      words.every((word) =>
+        `${entry.productName} ${entry.variantName ?? ""} ${entry.sku ?? ""}`.toLowerCase().includes(word),
+      ),
+  );
+
+  const describe = (entry: WarehouseProductView) => (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">
+          {entry.productName}
+          {variantLabel(entry.variantName) ? (
+            <span className="ml-2 font-normal text-muted-foreground">{variantLabel(entry.variantName)}</span>
+          ) : null}
+        </span>
+        {entry.sku ? <span className="block truncate font-mono text-[0.7rem] text-muted-foreground">{entry.sku}</span> : null}
+      </span>
+      <span className="tabular shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+        <strong className="font-semibold text-[var(--warning)]">{formatCount(unplacedOf(entry))}</strong> of{" "}
+        {formatCount(entry.quantity)} not placed
+      </span>
+    </>
+  );
+
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium">
+        Product<span className="ml-0.5 text-destructive">*</span>
+      </p>
+      {chosen ? (
+        <div className="flex items-center gap-3 rounded-lg border border-primary/60 bg-primary/5 px-3 py-2">
+          {describe(chosen)}
+          <Button type="button" size="sm" variant="ghost" onClick={() => onChange("")}>
+            Change
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+              placeholder="Search product, variant or SKU"
+              aria-label="Search the product to place"
+              className="pl-8"
+            />
+          </div>
+          {pending ? (
+            <p className="text-sm text-muted-foreground">Loading stock…</p>
+          ) : !matches.length ? (
+            <p className="text-sm text-muted-foreground">
+              {query ? "No product matches that." : "Everything here already has a location."}
+            </p>
+          ) : (
+            <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+              {matches.slice(0, LINE_LIMIT).map((entry) => (
+                <li key={lineKey(entry)}>
+                  <button
+                    type="button"
+                    onClick={() => onChange(lineKey(entry))}
+                    className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/60"
+                  >
+                    {describe(entry)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {matches.length > LINE_LIMIT ? (
+            <p className="text-xs text-muted-foreground">
+              Showing the first {LINE_LIMIT} of {matches.length}. Search to narrow the list.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Picks a stock line the warehouse owns, a location, and how many units to keep there. */
 function PlaceDialog({
   warehouse,
@@ -572,6 +680,8 @@ function PlaceDialog({
       onClose={onClose}
       title="Place stock"
       description={`Say where some of what ${warehouse.name} owns is kept.`}
+      className="flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto"
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={save.isPending}>
@@ -586,40 +696,13 @@ function PlaceDialog({
     >
       <form id="place-form" noValidate className="space-y-4" onSubmit={submit}>
         {error ? <Alert tone="error" title={error} /> : null}
-        <Field label="Product" required>
-          {(props) => (
-            <Select {...props} value={lineId} onChange={(event) => setLineId(event.target.value)}>
-              <option value="">{stock.isPending ? "Loading stock" : "Choose what to place"}</option>
-              {(stock.data ?? []).map((entry) => (
-                <option key={lineKey(entry)} value={lineKey(entry)} disabled={unplacedOf(entry) <= 0}>
-                  {entry.productName}
-                  {variantLabel(entry.variantName) ? ` · ${variantLabel(entry.variantName)}` : ""}
-                  {entry.sku ? ` (${entry.sku})` : ""} — {unplacedOf(entry)} of {entry.quantity} not placed
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Location" required hint={location ? undefined : "Active places in this warehouse, at any level."}>
-          {() =>
-            location ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                <span>
-                  <span className="font-mono text-xs">{location.fullCode}</span>
-                  <span className="ml-2">{location.name}</span>
-                </span>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setLocation(null)}>
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <LocationPicker
-                warehouseId={warehouse.id}
-                onPick={(picked) => (picked.active ? setLocation(picked) : setError("That location is inactive"))}
-              />
-            )
-          }
-        </Field>
+        <StockLinePicker lines={stock.data} pending={stock.isPending} value={lineId} onChange={setLineId} />
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium">
+            Location<span className="ml-0.5 text-destructive">*</span>
+          </p>
+          <WarehouseLocationBrowser warehouseId={warehouse.id} value={location} onChange={setLocation} />
+        </div>
         <Field
           label="Quantity"
           required
@@ -768,6 +851,8 @@ function MoveDialog({
       open
       onClose={onClose}
       title={`Move ${row.productName}`}
+      className="flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto"
       description={`From ${row.locationCode}. Only the place changes: the warehouse total stays the same and no stock movement is recorded.`}
       footer={
         <>
@@ -794,27 +879,12 @@ function MoveDialog({
         }}
       >
         {error ? <Alert tone="error" title={error} /> : null}
-        <Field label="Move to" required>
-          {() =>
-            target ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
-                <span>
-                  <span className="font-mono text-xs">{target.fullCode}</span>
-                  <span className="ml-2">{target.name}</span>
-                </span>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setTarget(null)}>
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <LocationPicker
-                warehouseId={warehouse.id}
-                excludeId={row.locationId}
-                onPick={(picked) => (picked.active ? setTarget(picked) : setError("That location is inactive"))}
-              />
-            )
-          }
-        </Field>
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium">
+            Move to<span className="ml-0.5 text-destructive">*</span>
+          </p>
+          <WarehouseLocationBrowser warehouseId={warehouse.id} value={target} onChange={setTarget} excludeId={row.locationId} />
+        </div>
         <Field label="How many" required hint={`${row.quantity} kept at ${row.locationCode}`}>
           {(props) => (
             <Input {...props} value={quantity} inputMode="numeric" className="tabular" onChange={(event) => setQuantity(event.target.value)} />

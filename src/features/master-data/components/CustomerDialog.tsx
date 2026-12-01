@@ -30,7 +30,8 @@ const ACCOUNT_TYPES: { value: CustomerView["accountType"]; label: string }[] = [
 ];
 
 const schema = z.object({
-  fullName: z.string().trim().min(1, "Name is required").max(200, "Maximum 200 characters"),
+  companyName: z.string().trim().max(200, "Maximum 200 characters"),
+  fullName: z.string().trim().min(1, "Contact person is required").max(200, "Maximum 200 characters"),
   email: z
     .string()
     .trim()
@@ -120,6 +121,7 @@ export function CustomerDialog({
   } = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(schema),
     defaultValues: {
+      companyName: existing?.companyName ?? "",
       fullName: existing?.fullName ?? initialName ?? "",
       email: existing?.email ?? "",
       phone: existing?.phone ?? "",
@@ -198,10 +200,14 @@ export function CustomerDialog({
       >
         {formError ? <Alert tone="error" title={formError} /> : null}
 
-        <Field label="Full name" required error={errors.fullName?.message}>
+        <Field label="Company name" error={errors.companyName?.message}>
           {(props) => (
-            <Input {...props} {...register("fullName")} placeholder="Amit Shah" autoFocus />
+            <Input {...props} {...register("companyName")} placeholder="Shah Events" autoFocus />
           )}
+        </Field>
+
+        <Field label="Contact person" required error={errors.fullName?.message}>
+          {(props) => <Input {...props} {...register("fullName")} placeholder="Amit Shah" />}
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">

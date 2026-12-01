@@ -782,7 +782,7 @@ function toBundleView(bundle: BundleRecord, current: MockState): BundleView {
       .filter((occasion) => occasionIds.includes(occasion.id))
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map(({ id, name, active }) => ({ id, name, active })),
-    components: bundle.components.map(({ productId, quantity }) => {
+    components: bundle.components.map(({ productId, quantity, sectionName }) => {
       const product = current.products.find((candidate) => candidate.id === productId);
       // Products are only deactivated, never deleted, so this should always
       // resolve; the raw id beats a blank chip if it ever does not.
@@ -791,6 +791,7 @@ function toBundleView(bundle: BundleRecord, current: MockState): BundleView {
         productName: product?.name ?? productId,
         sku: product?.sku ?? "",
         quantity,
+        sectionName: sectionName ?? null,
         active: product?.active ?? false,
       };
     }),
@@ -1325,18 +1326,13 @@ function checkBundleRequest(
   request: CreateBundleRequest | UpdateBundleRequest,
   current: MockState,
   alreadyIn: string[],
-): { productId: string; quantity: number }[] {
+): { productId: string; quantity: number; sectionName?: string }[] {
   if (!Array.isArray(request.components) || request.components.length === 0) {
     throw businessRule("A bundle must contain at least one product");
   }
-  const seen = new Set<string>();
   for (const { productId, quantity } of request.components) {
     const product = current.products.find((candidate) => candidate.id === productId);
     if (!product) throw notFound(`Product ${productId} not found`);
-    if (seen.has(productId)) {
-      throw businessRule(`'${product.name}' is listed twice; raise its quantity instead`);
-    }
-    seen.add(productId);
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw businessRule(`Quantity for '${product.name}' must be a whole number of at least 1`);
     }
@@ -1347,7 +1343,7 @@ function checkBundleRequest(
   if (!Number.isFinite(request.rentalRate ?? 0) || (request.rentalRate ?? 0) < 0) {
     throw businessRule("Rental rate must be zero or more");
   }
-  return request.components.map(({ productId, quantity }) => ({ productId, quantity }));
+  return request.components.map(({ productId, quantity, sectionName }) => ({ productId, quantity, sectionName }));
 }
 
 export async function mockCreateBundle(request: CreateBundleRequest): Promise<BundleView> {
@@ -1361,7 +1357,7 @@ export async function mockCreateBundle(request: CreateBundleRequest): Promise<Bu
   }
   const components = checkBundleRequest(request, current, []);
   const occasionIds = checkBundleOccasions(request.occasionIds, [], current);
-  checkMedia(request.media, CATALOGUE_MEDIA_LIMITS, "A bundle");
+  checkMedia(request.media, PRODUCT_MEDIA_LIMITS, "A bundle");
 
   const created: BundleRecord = {
     id: crypto.randomUUID(),
@@ -1408,7 +1404,7 @@ export async function mockUpdateBundle(
     existing.components.map((component) => component.productId),
   );
   const occasionIds = checkBundleOccasions(request.occasionIds, existing.occasionIds, current);
-  checkMedia(request.media, CATALOGUE_MEDIA_LIMITS, "A bundle");
+  checkMedia(request.media, PRODUCT_MEDIA_LIMITS, "A bundle");
 
   const updated: BundleRecord = {
     ...existing,
@@ -1774,7 +1770,8 @@ function checkCustomerRequest(request: CreateCustomerRequest | UpdateCustomerReq
   if (!ACCOUNT_TYPES.includes(request.accountType)) {
     throw businessRule("Account type must be Customer or Event planner");
   }
-  return { fullName, email, phone: phone || null, accountType: request.accountType };
+  const companyName = request.companyName?.trim() || null;
+  return { fullName, companyName, email, phone: phone || null, accountType: request.accountType };
 }
 
 /**

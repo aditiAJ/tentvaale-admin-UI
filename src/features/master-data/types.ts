@@ -32,10 +32,10 @@ export interface MediaAsset {
 /** Shown wherever a record has no image — including every product in api mode. */
 export const FALLBACK_IMAGE = "/mock-media/placeholder.svg";
 
-/** The most a product can carry, enforced by the form and the mock alike. */
+/** The most a product or a bundle can carry, enforced by the form and the mock alike. */
 export const PRODUCT_MEDIA_LIMITS = { images: 5, videos: 1 } as const;
 
-/** A category, bundle or featured collection: one representative image, no video. */
+/** A category or featured collection: one representative image, no video. */
 export const CATALOGUE_MEDIA_LIMITS = { images: 1, videos: 0 } as const;
 
 export interface MediaLimits {
@@ -356,7 +356,10 @@ export interface CustomerView {
   id: string;
   /** Null for a customer known only by a phone number (one who signed up on the storefront with a mobile number). */
   email: string | null;
+  /** The person to contact. */
   fullName: string;
+  /** The business they book for; null for an individual. */
+  companyName?: string | null;
   phone: string | null;
   accountType: CustomerType;
   gstin?: string | null;
@@ -492,6 +495,8 @@ export interface BundleComponentView {
   /** Set for a product that has variants: the one this line is. */
   variantId?: string | null;
   variantName?: string | null;
+  /** The part of the event this line is for ("Entry Gate"); null for a line in no section. */
+  sectionName?: string | null;
   /** The only alternatives a customer may swap this line for (curated by staff). */
   swapOptions?: BundleSwapView[];
 }
@@ -800,16 +805,16 @@ export type UpdateTruckRequest = CreateTruckRequest;
 export interface CreateBundleRequest extends BundleStorefrontDetails {
   name: string;
   /**
-   * The complete component list. At least one; each product at most once —
-   * adding more of a product means raising its quantity, not a second entry.
-   * On update, a product left out is removed from the bundle only. A product with variants
-   * must name one; each line may list curated swap options.
+   * The complete component list, at least one, in the order the storefront shows it. A product may be
+   * listed more than once. On update, a line left out is removed from the bundle only. A product with
+   * variants must name one; each line may list curated swap options and may sit in a section.
    */
   components: {
     productId: string;
     variantId?: string;
     quantity: number;
     swapOptions?: { productId: string; variantId?: string }[];
+    sectionName?: string;
   }[];
   /**
    * Ignored by the real backend: a bundle's price is derived from its items (ADR-005), so it is
@@ -849,6 +854,8 @@ export interface CreateCustomerRequest {
   /** Optional, but a customer needs an email or a phone number. */
   email?: string;
   fullName: string;
+  /** Blank for an individual. */
+  companyName?: string;
   phone?: string;
   accountType: CustomerType;
   gstin?: string;
