@@ -198,6 +198,20 @@ export function mediaFromUrl(url: string): MediaAsset {
   };
 }
 
+function mediaFromWire(m: Omit<NonNullable<WireProduct["media"]>[number], "id">, id: string): MediaAsset {
+  return {
+    id,
+    kind: m.type,
+    fileName: m.altText ?? m.url.split("/").pop() ?? "media",
+    contentType: m.contentType ?? "",
+    sizeBytes: m.sizeBytes ?? 0,
+    url: m.url,
+    thumbnailUrl: m.thumbnailUrl ?? null,
+    width: m.width ?? null,
+    height: m.height ?? null,
+  };
+}
+
 // ---------------------------------------------------------------- categories
 
 function subCategoryFromWire(sub: WireSubCategory): SubCategoryView {
@@ -393,17 +407,7 @@ function productFromWire(product: WireProduct, variants: WireVariant[] = []): Pr
       code: axis.code,
       label: axis.label,
     })),
-    media: product.media?.map((m) => ({
-      id: String(m.id),
-      kind: m.type,
-      fileName: m.altText ?? m.url.split("/").pop() ?? "media",
-      contentType: m.contentType ?? "",
-      sizeBytes: m.sizeBytes ?? 0,
-      url: m.url,
-      thumbnailUrl: m.thumbnailUrl ?? null,
-      width: m.width ?? null,
-      height: m.height ?? null,
-    })),
+    media: product.media?.map((m) => mediaFromWire(m, String(m.id))),
     rateType: RATE_FROM_WIRE[product.rateType],
     size: facetValues(product, "size")[0] ?? null,
     dimensions: dimensionsFromWire(product),
@@ -777,6 +781,7 @@ interface WirePlannerProfile {
 interface WireCustomer {
   id: number;
   fullName: string;
+  companyName?: string | null;
   email?: string | null;
   phone?: string | null;
   accountType: CustomerView["accountType"];
@@ -810,6 +815,7 @@ function customerFromWire(customer: WireCustomer): CustomerView {
   return {
     id: String(customer.id),
     fullName: customer.fullName,
+    companyName: customer.companyName ?? null,
     email: customer.email ?? null,
     phone: customer.phone ?? null,
     accountType: customer.accountType,
@@ -829,6 +835,8 @@ function customerFromWire(customer: WireCustomer): CustomerView {
 function customerBody(request: CreateCustomerRequest | UpdateCustomerRequest) {
   return {
     fullName: request.fullName,
+    // Always sent: blank clears it.
+    companyName: request.companyName ?? "",
     email: request.email,
     phone: request.phone || undefined,
     accountType: request.accountType,
@@ -1338,6 +1346,7 @@ interface WireBundleItem {
 }
 
 interface WireBundle {
+  media?: NonNullable<WireProduct["media"]>;
   id: number;
   sku?: string | null;
   name: string;
@@ -1489,7 +1498,7 @@ function bundleFromWire(bundle: WireBundle, occasions: Map<number, WireOccasion>
     discountPercent: bundle.discountPercent ?? 0,
     discountedPrice: money(bundle.discountedPrice ?? bundle.fromPricePerEvent),
     featured: bundle.featured ?? false,
-    media: bundle.imageUrl ? [mediaFromUrl(bundle.imageUrl)] : [],
+    media: (bundle.media ?? []).map((m, index) => mediaFromWire(m, `bundle-${bundle.id}-${index}`)),
     occasions: bundle.occasionIds.flatMap((id) => {
       const occasion = occasions.get(id);
       return occasion ? [{ id: String(id), name: occasion.name, active: occasion.visible }] : [];
@@ -1506,7 +1515,8 @@ function bundleBody(request: CreateBundleRequest) {
     guestMax: request.guestMax ?? undefined,
     setupHours: request.setupHours ?? undefined,
     discountPercent: request.discountPercent ?? 0,
-    imageUrl: request.media[0]?.url || undefined,
+    imageUrl: request.media.find((m) => m.kind === "IMAGE")?.url || undefined,
+    media: mediaBody(request.media),
     highlights: request.highlights,
     occasionIds: request.occasionIds.map(Number),
     items: request.components.map((component) => ({

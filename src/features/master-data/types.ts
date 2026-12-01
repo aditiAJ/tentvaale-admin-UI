@@ -32,10 +32,10 @@ export interface MediaAsset {
 /** Shown wherever a record has no image — including every product in api mode. */
 export const FALLBACK_IMAGE = "/mock-media/placeholder.svg";
 
-/** The most a product can carry, enforced by the form and the mock alike. */
+/** The most a product or a bundle can carry, enforced by the form and the mock alike. */
 export const PRODUCT_MEDIA_LIMITS = { images: 5, videos: 1 } as const;
 
-/** A category, bundle or featured collection: one representative image, no video. */
+/** A category or featured collection: one representative image, no video. */
 export const CATALOGUE_MEDIA_LIMITS = { images: 1, videos: 0 } as const;
 
 export interface MediaLimits {
@@ -356,7 +356,10 @@ export interface CustomerView {
   id: string;
   /** Null for a customer known only by a phone number (one who signed up on the storefront with a mobile number). */
   email: string | null;
+  /** The person to contact. */
   fullName: string;
+  /** The business they book for; null for an individual. */
+  companyName?: string | null;
   phone: string | null;
   accountType: CustomerType;
   gstin?: string | null;
@@ -851,6 +854,8 @@ export interface CreateCustomerRequest {
   /** Optional, but a customer needs an email or a phone number. */
   email?: string;
   fullName: string;
+  /** Blank for an individual. */
+  companyName?: string;
   phone?: string;
   accountType: CustomerType;
   gstin?: string;

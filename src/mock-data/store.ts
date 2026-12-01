@@ -1357,7 +1357,7 @@ export async function mockCreateBundle(request: CreateBundleRequest): Promise<Bu
   }
   const components = checkBundleRequest(request, current, []);
   const occasionIds = checkBundleOccasions(request.occasionIds, [], current);
-  checkMedia(request.media, CATALOGUE_MEDIA_LIMITS, "A bundle");
+  checkMedia(request.media, PRODUCT_MEDIA_LIMITS, "A bundle");
 
   const created: BundleRecord = {
     id: crypto.randomUUID(),
@@ -1404,7 +1404,7 @@ export async function mockUpdateBundle(
     existing.components.map((component) => component.productId),
   );
   const occasionIds = checkBundleOccasions(request.occasionIds, existing.occasionIds, current);
-  checkMedia(request.media, CATALOGUE_MEDIA_LIMITS, "A bundle");
+  checkMedia(request.media, PRODUCT_MEDIA_LIMITS, "A bundle");
 
   const updated: BundleRecord = {
     ...existing,
@@ -1770,7 +1770,8 @@ function checkCustomerRequest(request: CreateCustomerRequest | UpdateCustomerReq
   if (!ACCOUNT_TYPES.includes(request.accountType)) {
     throw businessRule("Account type must be Customer or Event planner");
   }
-  return { fullName, email, phone: phone || null, accountType: request.accountType };
+  const companyName = request.companyName?.trim() || null;
+  return { fullName, companyName, email, phone: phone || null, accountType: request.accountType };
 }
 
 /**

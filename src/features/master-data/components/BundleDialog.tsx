@@ -54,7 +54,7 @@ import { choosableVariants, isPlainDefault } from "@/features/master-data/varian
 import {
   BUNDLE_HIGHLIGHT_LIMIT,
   BUNDLE_OCCASION_LIMIT,
-  CATALOGUE_MEDIA_LIMITS,
+  PRODUCT_MEDIA_LIMITS,
   type BundleOccasionView,
   type BundleView,
   type MediaAsset,
@@ -712,11 +712,10 @@ export function BundleDialog({
               </Panel>
             </div>
 
-            {/* One photo here, so it is shown the full width of its column. */}
-            <Panel icon={<ImageIcon />} title="Cover photo" note="Shown on the bundle card and page." className="[&_ul]:grid-cols-1">
+            <Panel icon={<ImageIcon />} title="Photos and video" note="The primary photo is the cover on the bundle card and page.">
               <MediaField
                 media={media}
-                limits={CATALOGUE_MEDIA_LIMITS}
+                limits={PRODUCT_MEDIA_LIMITS}
                 onChange={setMedia}
                 onBusyChange={setMediaBusy}
                 disabled={mutation.isPending}
