@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ListPlus, Loader2, Plus, Trash2 } from "lucide-react";
+import { ListPlus, Loader2, Package, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeQuotationEventDate, createQuotation, quotationKeys, updateQuotation } from "@/features/quotations/api";
 import type { QuotationView } from "@/features/quotations/types";
@@ -15,6 +15,9 @@ import { listCustomers, listProducts, masterDataKeys } from "@/features/master-d
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { choosableVariants } from "@/features/master-data/variants";
 import { useCan } from "@/features/auth";
+import { listMiniBundles, miniBundleKeys } from "@/features/master-data/api/miniBundles";
+import { NewSetCard, SavedSetHeader, newSetLines, newSetStockLines, swapsOf, type SetRate } from "@/features/quotations/components/MiniBundleSetRows";
+import { bundleDiscountTotal, wholeNumber, type DiscountLine } from "@/features/quotations/miniSets";
 import type { ProductVariantView, ProductView } from "@/features/master-data/types";
 import { dashboardKeys } from "@/features/dashboard/api";
 import { ApiError } from "@/services/api-client";
@@ -36,7 +39,7 @@ import { Input, Select } from "@/components/ui/input";
 import { SearchSelect, type SearchSelectOption } from "@/components/ui/search-select";
 import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
-import { InventoryChip, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
+import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
 import { ProductPickerPanel, pictureOf, type ChosenProduct } from "@/features/quotations/components/ProductPickerPanel";
 import { formatEventDate } from "@/features/quotations/components/QuotationParts";
 import { useDateStock } from "@/features/quotations/useDateStock";
@@ -111,9 +114,20 @@ const schema = z.object({
           context.addIssue({ code: "custom", path: ["productId"], message: "Choose a product" });
         }
       }),
-    )
-    .min(1, "A quotation needs at least one line"),
+    ),
+  // Sets of a Mini Bundle being added; the server turns each into its lines.
+  newSets: z.array(
+    z.object({
+      miniBundleId: z.string(),
+      sets: positiveIntegerField("Sets"),
+      rentalDays: positiveIntegerField("Days"),
+      swaps: z.array(z.string()),
+    }),
+  ),
 }).superRefine((value, context) => {
+  if (value.lines.length + value.newSets.length === 0) {
+    context.addIssue({ code: "custom", path: ["lines"], message: "A quotation needs at least one line" });
+  }
   if (value.discountType === "PERCENT" && value.discountAmount > 100) {
     context.addIssue({ code: "custom", path: ["discountAmount"], message: "A percentage is between 0 and 100" });
   }
@@ -246,6 +260,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             oneTimeRateType: line.rateType ?? "Qty",
             remark: line.remark ?? "",
           })),
+          newSets: [],
         }
       : {
           customerName: "",
@@ -259,10 +274,20 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           discountType: "FLAT",
           discountAmount: "",
           lines: [emptyLine()],
+          newSets: [],
         },
   });
 
   const { fields, append, remove, replace } = useFieldArray({ control, name: "lines" });
+  const newSets = useFieldArray({ control, name: "newSets" });
+  const [pickingSet, setPickingSet] = useState(false);
+  const miniBundles = useQuery({
+    queryKey: miniBundleKeys.all,
+    queryFn: ({ signal }) => listMiniBundles(signal),
+  });
+  const miniBundlesById = new Map((miniBundles.data ?? []).map((bundle) => [bundle.id, bundle]));
+  // Only one that is switched on and whole can be quoted; the server checks this again.
+  const quotableSets = (miniBundles.data ?? []).filter((bundle) => bundle.active && bundle.unavailableReasons.length === 0);
 
   const [picking, setPicking] = useState(false);
 
@@ -272,6 +297,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   // memoize safely, so using it opts this whole component out of compilation.
   const watchedLines = useWatch({ control, name: "lines" });
   const watchedCustomerId = useWatch({ control, name: "customerId" });
+  const watchedSets = useWatch({ control, name: "newSets" }) ?? [];
   const watchedEventDate = useWatch({ control, name: "eventDate" });
 
   // A quotation belongs to a customer record by id (its order, deposit and credit notes all hang off it), so the customer is
@@ -404,10 +430,35 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   const watchedInstallation = Number(useWatch({ control, name: "installationCharge" })) || 0;
   const watchedDiscount = Number(useWatch({ control, name: "discountAmount" })) || 0;
   const watchedDiscountType = useWatch({ control, name: "discountType" });
-  const itemsEstimate = watchedLines.reduce((running, line) => running + (priceLine(line) ?? 0), 0);
-  // A percentage comes off the items after the bundle discounts, as the backend works it out; the bundle discounts
-  // are only known for a quotation that already exists.
-  const bundleDiscounts = (existing?.bundleDiscounts ?? []).reduce((sum, d) => sum + Number(d.amount.amount), 0);
+  /** What a new set's item is quoted at per day for this customer. */
+  const setRate: SetRate = (choice) => {
+    const product = productsById.get(choice.productId);
+    if (!product) return choice.dailyRate;
+    return quotedFor(product, product.hasVariants ? product.variants?.find((v) => v.id === choice.variantId) : undefined);
+  };
+
+  /** The saved line a form line still is, when it belongs to a Mini Bundle's sets. */
+  const setLineOf = (line: { lineId?: string; productId?: string } | undefined) => {
+    const saved = line?.lineId ? storedLines.get(line.lineId) : undefined;
+    return saved?.miniBundle && saved.productId === line?.productId ? saved : undefined;
+  };
+
+  const newLines = watchedSets.flatMap((set, index) =>
+    newSetLines(miniBundlesById.get(set.miniBundleId), set, setRate, `new-${index}`),
+  );
+  const itemsEstimate =
+    watchedLines.reduce((running, line) => running + (priceLine(line) ?? 0), 0) +
+    newLines.reduce((running, line) => running + line.amount, 0);
+  // A percentage comes off the items after the bundle discounts, as the backend works it out. A line keeps its bundle
+  // only while it is still the saved line of that product.
+  const bundleDiscounts = bundleDiscountTotal([
+    ...watchedLines.map((line): DiscountLine => {
+      const saved = line.lineId ? storedLines.get(line.lineId) : undefined;
+      const kept = saved && saved.productId === line.productId ? saved : undefined;
+      return { groupId: kept?.bundleGroupId, percent: kept?.bundleDiscountPercent, amount: priceLine(line) ?? 0 };
+    }),
+    ...newLines,
+  ]);
   const discountEstimate =
     watchedDiscountType === "PERCENT"
       ? Math.round(Math.max(itemsEstimate - bundleDiscounts, 0) * Math.min(watchedDiscount, 100)) / 100
@@ -427,10 +478,34 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     if (productsById.get(line.productId)?.hasVariants && !line.variantId) return [];
     return [{ key: field.id, productId: line.productId, variantId: line.variantId || undefined, quantity: count, rentalDays: days }];
   });
+  // The items of sets being added are checked after the lines, so they see what the lines leave free.
+  const newSetStocks = newSets.fields.map((field, index) => {
+    const values = watchedSets[index];
+    return (values ? newSetStockLines(miniBundlesById.get(values.miniBundleId), values) : []).map((part, position) => ({
+      ...part,
+      key: `${field.id}:${position}`,
+    }));
+  });
   const stock = useDateStock({
     eventDate: watchedEventDate || undefined,
     excludeQuotationId: existing?.id,
-    lines: stockLines,
+    lines: [
+      ...stockLines,
+      ...newSetStocks.flat().map(({ key, productId, variantId, quantity, rentalDays }) => ({
+        key,
+        productId,
+        variantId,
+        quantity,
+        rentalDays,
+      })),
+    ],
+  });
+  const stockOf = (key: string): LineStock => ({
+    checkable: true,
+    result: stock.results.get(key),
+    needsDate: !watchedEventDate,
+    pending: stock.pending,
+    failed: stock.failed,
   });
   const lineStocks: LineStock[] = fields.map((field, index) => ({
     oneTime: Boolean(watchedLines[index]?.oneTime),
@@ -483,6 +558,21 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     replace([...kept, ...added]);
   };
 
+  /** Adds one set; a line nothing has been chosen on makes way, as when picking products. */
+  const addSet = (miniBundleId: string) => {
+    const bundle = miniBundlesById.get(miniBundleId);
+    if (!bundle) return;
+    const lines = getValues("lines");
+    const kept = lines.filter((line) => line.productId || line.oneTime);
+    if (kept.length !== lines.length) replace(kept);
+    newSets.append({ miniBundleId, sets: "1", rentalDays: "1", swaps: bundle.items.map(() => "") });
+    setPickingSet(false);
+  };
+
+  /** The positions in the form of one saved set's lines. */
+  const membersOf = (groupId: string) =>
+    getValues("lines").flatMap((line, index) => (setLineOf(line)?.bundleGroupId === groupId ? [index] : []));
+
   // A new line is prefilled with the rate it will be priced at, so choosing a different customer (a planner, or back to a
   // plain customer) re-prefills the lines nobody has typed a rate on. Lines already saved keep their saved rate.
   useEffect(() => {
@@ -511,6 +601,17 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     return area !== null && area === Number(line.quantity) ? { lengthFt: Number(boxes.length), widthFt: Number(boxes.width) } : {};
   };
 
+  const setsToSend = (values: FormOutput) =>
+    values.newSets.map((set) => {
+      const bundle = miniBundlesById.get(set.miniBundleId);
+      return {
+        miniBundleId: set.miniBundleId,
+        sets: set.sets,
+        rentalDays: set.rentalDays,
+        swaps: bundle ? swapsOf(bundle, set) : [],
+      };
+    });
+
   const mutation = useMutation({
     mutationFn: async ({ values, customerId }: { values: FormOutput; customerId: string }) => {
       if (existing) {
@@ -521,6 +622,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           await changeQuotationEventDate(existing.id, eventDate);
         }
         return updateQuotation(existing.id, {
+          miniBundles: setsToSend(values),
           customerId,
           eventDate,
           securityDeposit: values.securityDeposit,
@@ -545,6 +647,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       }
       const customer = customers.data?.find((candidate) => candidate.id === customerId);
       return createQuotation({
+        miniBundles: setsToSend(values),
         customerId,
         // The controller takes a name and email too; the mock copies them from
         // the customer record, and these are the same values.
@@ -810,6 +913,17 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => setPickingSet((open) => !open)}
+              aria-expanded={pickingSet}
+              disabled={mutation.isPending}
+            >
+              <Package />
+              Add Mini Bundle
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => append(emptyLine())}
               disabled={mutation.isPending}
             >
@@ -818,6 +932,31 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             </Button>
           </div>
         </CardHeader>
+
+        {pickingSet ? (
+          <CardContent className="border-t border-border">
+            {miniBundles.error ? (
+              <Alert tone="error" title="The Mini Bundles could not be loaded" />
+            ) : !miniBundles.isPending && quotableSets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No Mini Bundle can be quoted now.</p>
+            ) : (
+              <SearchSelect
+                value=""
+                options={quotableSets.map((bundle) => ({
+                  value: bundle.id,
+                  label: bundle.name,
+                  hint: bundle.items.map((item) => `${item.quantity} × ${item.productName}`).join(", "),
+                  keywords: bundle.sku,
+                }))}
+                placeholder={miniBundles.isPending ? "Loading Mini Bundles…" : "Choose a Mini Bundle — type to search"}
+                aria-label="Mini Bundle to add"
+                disabled={miniBundles.isPending}
+                onChange={addSet}
+                className="max-w-md"
+              />
+            )}
+          </CardContent>
+        ) : null}
 
         {picking ? (
           <ProductPickerPanel
@@ -830,6 +969,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           />
         ) : null}
 
+        {fields.length > 0 ? (
         <TableWrapper>
           <Table>
             <THead>
@@ -856,12 +996,53 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 const boxes = sides[field.id] ?? savedSides(line) ?? { length: fit ? String(fit[0]) : "", width: fit ? String(fit[1]) : "" };
                 const rowErrors = errors.lines?.[index];
                 const stored = line?.lineId ? storedLines.get(line.lineId) : undefined;
+                // A line of a Mini Bundle's sets: only its rate and remark are changed here.
+                const setLine = setLineOf(line);
+                const groupId = setLine?.bundleGroupId ?? null;
+                const startsSet = groupId !== null && setLineOf(watchedLines[index - 1])?.bundleGroupId !== groupId;
+                const members = startsSet
+                  ? watchedLines.flatMap((other, position) => (setLineOf(other)?.bundleGroupId === groupId ? [position] : []))
+                  : [];
 
                 return (
-                  <TR key={field.id}>
+                  <Fragment key={field.id}>
+                  {startsSet && setLine?.miniBundle ? (
+                    <SavedSetHeader
+                      name={setLine.bundleName ?? "Mini Bundle"}
+                      discountPercent={setLine.bundleDiscountPercent ?? 0}
+                      sets={Math.max(1, Math.round(Number(line?.quantity) / setLine.miniBundle.quantityPerSet))}
+                      days={wholeNumber(String(line?.rentalDays)) ?? 1}
+                      columns={8}
+                      disabled={mutation.isPending}
+                      removable={fields.length > members.length || newSets.fields.length > 0}
+                      onSets={(sets) =>
+                        membersOf(groupId).forEach((position) => {
+                          const perSet = setLineOf(getValues(`lines.${position}`))?.miniBundle?.quantityPerSet ?? 1;
+                          setValue(`lines.${position}.quantity`, String(perSet * sets), { shouldDirty: true, shouldValidate: true });
+                        })
+                      }
+                      onDays={(days) =>
+                        membersOf(groupId).forEach((position) =>
+                          setValue(`lines.${position}.rentalDays`, String(days), { shouldDirty: true, shouldValidate: true }),
+                        )
+                      }
+                      onRemove={() => remove(membersOf(groupId))}
+                      stock={
+                        <SetStockBadge
+                          parts={members.map((position) => ({
+                            name: setLineOf(watchedLines[position])?.productName ?? "Item",
+                            stock: lineStocks[position],
+                          }))}
+                        />
+                      }
+                    />
+                  ) : null}
+                  <TR>
                     <TD className="tabular pt-4 align-top text-muted-foreground">{index + 1}</TD>
                     <TD className="align-top">
-                      {line?.oneTime ? (
+                      {setLine ? (
+                        <p className="min-w-52 pt-1.5 text-sm">{setLine.productName}</p>
+                      ) : line?.oneTime ? (
                         <div className="min-w-52 space-y-1.5">
                           <Input
                             {...register(`lines.${index}.oneTimeName`)}
@@ -981,7 +1162,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           Charged {RATE_TYPE_LABEL[rateType]}
                         </p>
                       ) : null}
-                      {line?.productId && productsById.get(line.productId)?.hasVariants ? (
+                      {!setLine && line?.productId && productsById.get(line.productId)?.hasVariants ? (
                         <>
                           <Select
                             {...register(`lines.${index}.variantId`, {
@@ -1031,6 +1212,12 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                     </TD>
 
                     <TD className="align-top">
+                      {setLine ? (
+                        <p className="tabular pt-1.5 text-right text-sm">
+                          {line?.quantity} {rateType ? <span className="text-xs text-muted-foreground">{unitLabel(rateType)}</span> : null}
+                          <span className="block text-xs text-muted-foreground">{setLine.miniBundle?.quantityPerSet} per set</span>
+                        </p>
+                      ) : (
                       <div className="ml-auto flex w-44 flex-col items-end gap-1.5">
                         {areaLine ? (
                           // Two sides for the floor; the area below follows them, and they follow a typed area.
@@ -1079,20 +1266,25 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           ) : null}
                         </div>
                       </div>
+                      )}
                       {rowErrors?.quantity ? (
                         <p className="mt-1 text-xs text-destructive">{rowErrors.quantity.message}</p>
                       ) : null}
                     </TD>
 
                     <TD className="align-top">
-                      <Input
-                        {...register(`lines.${index}.rentalDays`)}
-                        aria-label={`Rental days for line ${index + 1}`}
-                        aria-invalid={Boolean(rowErrors?.rentalDays)}
-                        inputMode="numeric"
-                        disabled={mutation.isPending}
-                        className="tabular ml-auto w-20 text-right"
-                      />
+                      {setLine ? (
+                        <p className="tabular pt-1.5 text-right text-sm">{line?.rentalDays}</p>
+                      ) : (
+                        <Input
+                          {...register(`lines.${index}.rentalDays`)}
+                          aria-label={`Rental days for line ${index + 1}`}
+                          aria-invalid={Boolean(rowErrors?.rentalDays)}
+                          inputMode="numeric"
+                          disabled={mutation.isPending}
+                          className="tabular ml-auto w-20 text-right"
+                        />
+                      )}
                       {rowErrors?.rentalDays ? (
                         <p className="mt-1 text-xs text-destructive">
                           {rowErrors.rentalDays.message}
@@ -1129,30 +1321,64 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                     </TD>
 
                     <TD className="align-top">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        // The last line is not removable: a quotation with none
-                        // is refused, so the form never offers that state.
-                        disabled={fields.length === 1 || mutation.isPending}
-                        onClick={() => remove(index)}
-                        aria-label={`Remove line ${index + 1}`}
-                        title={
-                          fields.length === 1 ? "A quotation needs at least one line" : "Remove"
-                        }
-                      >
-                        <Trash2 />
-                      </Button>
+                      {setLine ? null : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          // The last line is not removable: a quotation with none
+                          // is refused, so the form never offers that state.
+                          disabled={(fields.length === 1 && newSets.fields.length === 0) || mutation.isPending}
+                          onClick={() => remove(index)}
+                          aria-label={`Remove line ${index + 1}`}
+                          title={
+                            fields.length === 1 && newSets.fields.length === 0
+                              ? "A quotation needs at least one line"
+                              : "Remove"
+                          }
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
                     </TD>
                   </TR>
+                  </Fragment>
                 );
               })}
             </TBody>
           </Table>
         </TableWrapper>
+        ) : null}
 
-        <StockSummary stocks={lineStocks} dateLabel={watchedEventDate ? formatEventDate(watchedEventDate) : undefined} />
+        {newSets.fields.length > 0 ? (
+          <CardContent className="space-y-3 border-t border-border">
+            {newSets.fields.map((field, index) => {
+              const values = watchedSets[index];
+              if (!values) return null;
+              return (
+                <NewSetCard
+                  key={field.id}
+                  bundle={miniBundlesById.get(values.miniBundleId)}
+                  values={values}
+                  rate={setRate}
+                  disabled={mutation.isPending}
+                  errors={{
+                    sets: errors.newSets?.[index]?.sets?.message,
+                    rentalDays: errors.newSets?.[index]?.rentalDays?.message,
+                  }}
+                  onChange={(next) => {
+                    setValue(`newSets.${index}`, next, { shouldDirty: true });
+                  }}
+                  onRemove={() => newSets.remove(index)}
+                  removable={fields.length + newSets.fields.length > 1}
+                  stock={<SetStockBadge parts={newSetStocks[index].map((part) => ({ name: part.name, stock: stockOf(part.key) }))} />}
+                />
+              );
+            })}
+          </CardContent>
+        ) : null}
+
+        <StockSummary stocks={[...lineStocks, ...newSetStocks.flat().map((part) => stockOf(part.key))]} dateLabel={watchedEventDate ? formatEventDate(watchedEventDate) : undefined} />
 
         {linesError ? (
           <CardContent className="border-t border-border">

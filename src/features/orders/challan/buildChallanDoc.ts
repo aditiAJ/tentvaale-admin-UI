@@ -20,7 +20,7 @@ export async function buildChallanDoc(
 
   const entries = sources.map((s) => {
     const [name, variant] = splitName(s.name);
-    return { name, variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image };
+    return { name, variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image, set: s.set };
   });
 
   // Only the pictures that will be printed are loaded.

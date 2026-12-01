@@ -47,6 +47,7 @@ export interface InvoiceBody {
       number: number;
       description: string;
       remark?: string | null;
+      contents?: string | null;
       hsn: string | null;
       quantity: number;
       unit: string;
@@ -139,6 +140,7 @@ export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc
         number: l.number,
         description: l.description,
         remark: l.remark ?? null,
+        contents: l.contents ?? null,
         hsn: l.hsn,
         quantity: l.quantity,
         unit: l.unit,

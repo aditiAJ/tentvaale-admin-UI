@@ -59,6 +59,21 @@ export interface QuotationLineView {
   /** The sides an area (per sq ft) line was typed with, in feet; absent when only the area was typed. */
   lengthFt?: number | null;
   widthFt?: number | null;
+  /** The bundle or Mini Bundle this line came from; its lines share the group, name and percentage off. */
+  bundleGroupId?: string | null;
+  bundleName?: string | null;
+  bundleDiscountPercent?: number | null;
+  /** Set when the line is part of a Mini Bundle's sets, which are quoted and changed only as a whole. */
+  miniBundle?: { miniBundleId: string; sets: number; quantityPerSet: number; imageUrl?: string | null } | null;
+}
+
+/** Sets of a Mini Bundle to add; the server turns them into one line per item, at this customer's rates. */
+export interface MiniBundleSetRequest {
+  miniBundleId: string;
+  sets: number;
+  rentalDays: number;
+  /** Items to quote as one of the offered alternatives. */
+  swaps: { productId: string; variantId: string; toProductId: string; toVariantId: string }[];
 }
 
 /**
@@ -178,6 +193,7 @@ export interface CreateQuotationRequest {
   /** ISO yyyy-MM-dd. Omitted: the backend's default validity (15 days) applies. */
   validUntil?: string;
   lines: CreateQuotationLineRequest[];
+  miniBundles?: MiniBundleSetRequest[];
 }
 
 /**
@@ -220,6 +236,8 @@ export interface UpdateQuotationRequest {
   discountType?: DiscountType;
   discountPercent?: number;
   lines: UpdateQuotationLineRequest[];
+  /** Sets to add; sets already on the quotation are edited through their lines, all of them together. */
+  miniBundles?: MiniBundleSetRequest[];
 }
 
 /** A quotation's own discount (not the per-bundle ones): a flat amount in INR, or a percentage, never both. */
@@ -240,7 +258,17 @@ export interface QuotationVersionView {
   totalAmount: Money;
   securityDeposit: Money;
   /** `rateType` is as the backend sends it (QTY, RFT or SQFT); absent in the mock data, read as pieces. */
-  lines: { productName: string; rateType?: "QTY" | "RFT" | "SQFT" | null; quantity: number; rentalDays: number; lineTotal: Money }[];
+  lines: {
+    productName: string;
+    rateType?: "QTY" | "RFT" | "SQFT" | null;
+    quantity: number;
+    rentalDays: number;
+    lineTotal: Money;
+    bundleGroupId?: string | null;
+    bundleName?: string | null;
+    bundleDiscountPercent?: number | null;
+    miniBundle?: { sets: number } | null;
+  }[];
 }
 
 export interface QuotationTax {
@@ -299,7 +327,12 @@ export type DispatchLine = Pick<
   QuotationLineView,
   | "id" | "productId" | "variantId" | "productName" | "rateType" | "quantity" | "rentalDays" | "oneTime"
   | "imageUrl" | "functionName" | "functionDate" | "functionStartTime" | "functionVenue" | "remark"
->;
+> & {
+  /** Set on an item of a Mini Bundle's sets: the group, the set's name and how many sets. */
+  setGroupId?: string | null;
+  setName?: string | null;
+  sets?: number | null;
+};
 
 /**
  * Mirrors the backend's dispatch details (GET /admin/orders/{id}/dispatch-details): what the order page, the dispatch

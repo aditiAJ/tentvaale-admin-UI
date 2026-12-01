@@ -21,6 +21,7 @@ interface WireLine {
   lineTotal: Money;
   remark?: string | null;
   rateType?: "QTY" | "SQFT" | "RFT" | null;
+  set?: { groupId: string; name: string; discountPercent: number; miniBundle: { sets: number } } | null;
 }
 
 interface WireOrder {
@@ -57,6 +58,9 @@ function lineFromWire(line: WireLine): OrderLineView {
     lineTotal: line.lineTotal,
     remark: line.remark,
     rateType: line.rateType ?? null,
+    set: line.set
+      ? { groupId: line.set.groupId, name: line.set.name, discountPercent: line.set.discountPercent, sets: line.set.miniBundle.sets }
+      : null,
   };
 }
 

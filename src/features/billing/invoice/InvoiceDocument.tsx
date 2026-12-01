@@ -25,6 +25,8 @@ export interface InvoiceLine {
   number: number;
   description: string;
   remark: string | null;
+  /** For a Mini Bundle's one row, what its sets hold. */
+  contents?: string | null;
   hsn: string | null;
   quantity: number;
   unit: string;
@@ -427,6 +429,7 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
                     </View>
                     <View style={[s.cell, s.cDesc]}>
                       <Text>{l.description}</Text>
+                      {l.contents ? <Text style={s.small}>Includes: {l.contents}</Text> : null}
                       {l.days > 1 ? <Text style={s.small}>for {l.days} days</Text> : null}
                       {l.remark ? <Text style={s.small}>{l.remark}</Text> : null}
                     </View>

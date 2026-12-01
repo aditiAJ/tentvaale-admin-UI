@@ -1,0 +1,873 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Controller, useFieldArray, useForm, useWatch, type Control } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeftRight, Loader2, Plus, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import {
+  createBundleOccasion,
+  listBundleOccasions,
+  listCategories,
+  listProducts,
+  masterDataKeys,
+} from "@/features/master-data/api";
+import { miniBundleKeys, saveMiniBundle, type MiniBundle } from "@/features/master-data/api/miniBundles";
+import { mediaFromUrl } from "@/features/master-data/api/backend";
+import { addBundleComponent } from "@/features/master-data/bundles";
+import { miniBundlePrice } from "@/features/master-data/miniBundlePrice";
+import { unitLabel } from "@/features/master-data/storefront";
+import { choosableVariants } from "@/features/master-data/variants";
+import {
+  BUNDLE_HIGHLIGHT_LIMIT,
+  BUNDLE_OCCASION_LIMIT,
+  PRODUCT_MEDIA_LIMITS,
+  type BundleOccasionView,
+  type MediaAsset,
+  type ProductView,
+} from "@/features/master-data/types";
+import { MediaField } from "@/features/master-data/components/MediaField";
+import { MediaThumb } from "@/features/master-data/components/MediaThumb";
+import { useCan } from "@/features/auth";
+import { ApiError } from "@/services/api-client";
+import { formatMoney } from "@/lib/money";
+import { positiveIntegerField } from "@/lib/forms";
+import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { ToggleChips } from "@/components/ui/tag-input";
+import { SearchSelect, type SearchSelectOption } from "@/components/ui/search-select";
+
+const FORM_ID = "mini-bundle-form";
+/** Pictures only, as many as a product may have. */
+const IMAGE_LIMITS = { images: PRODUCT_MEDIA_LIMITS.images, videos: 0 };
+
+const schema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(200, "Maximum 200 characters"),
+  subCategoryId: z.string().min(1, "Choose where it is listed"),
+  tagline: z.string().trim().max(300, "Maximum 300 characters"),
+  description: z.string().trim().max(4000, "Maximum 4000 characters"),
+  hsnCode: z
+    .string()
+    .trim()
+    .refine((value) => value === "" || /^(\d{4}|\d{6}|\d{8})$/.test(value), "HSN code must be 4, 6 or 8 digits"),
+  occasionIds: z.array(z.string()).max(BUNDLE_OCCASION_LIMIT, `At most ${BUNDLE_OCCASION_LIMIT} occasions`),
+  discountPercent: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,2}(\.\d{1,2})?)?$/, "A percentage such as 10 or 12.5")
+    .transform((value) => (value === "" ? 0 : Number(value)))
+    .refine((value) => value <= 90, "At most 90%"),
+  highlights: z
+    .array(z.object({ text: z.string().trim().min(1, "Write the highlight").max(300, "Maximum 300 characters") }))
+    .max(BUNDLE_HIGHLIGHT_LIMIT, `At most ${BUNDLE_HIGHLIGHT_LIMIT} highlights`),
+  components: z
+    .array(
+      z.object({
+        productId: z.string(),
+        variantId: z.string(),
+        quantity: positiveIntegerField("Quantity"),
+        swaps: z.array(z.object({ productId: z.string(), variantId: z.string() })),
+      }),
+    )
+    .min(1, "A Mini Bundle needs at least one product"),
+});
+
+type FormInput = z.input<typeof schema>;
+type FormOutput = z.output<typeof schema>;
+
+const addQuantity = positiveIntegerField("Quantity");
+
+/** What the form needs to know about a product or one of its variants, from the catalogue or from the saved record. */
+interface Describe {
+  label: (productId: string, variantId: string) => string;
+  rate: (productId: string, variantId: string) => number;
+}
+
+/** The products as a type-to-search list: by name, SKU or generic name. */
+function productOptions(catalogue: ProductView[]): SearchSelectOption[] {
+  return catalogue.map((product) => ({
+    value: product.id,
+    label: product.name,
+    hint: product.sku,
+    keywords: `${product.sku} ${product.genericName}`,
+  }));
+}
+
+/** The variant to store for a picked product: the chosen one, or a plain product's only one. */
+function variantToStore(product: ProductView, chosen: string): string {
+  return product.hasVariants ? chosen : (product.variants[0]?.id ?? "");
+}
+
+/**
+ * Add or edit one Mini Bundle: where it is listed among the products, its pictures and words, and the existing products
+ * it is made of, each with how many one set takes and the alternatives a customer may swap it for. Products are only
+ * chosen here, never created.
+ *
+ * There is no price field: as for a bundle, one set costs the sum of its items for a day, less the discount.
+ */
+export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const canAddOccasion = useCan("CATEGORY_ADD");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pickProductId, setPickProductId] = useState("");
+  const [pickVariantId, setPickVariantId] = useState("");
+  const [pickQuantity, setPickQuantity] = useState("1");
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [newOccasion, setNewOccasion] = useState("");
+  const [occasionError, setOccasionError] = useState<string | null>(null);
+  const [media, setMedia] = useState<MediaAsset[]>(() =>
+    (existing?.images ?? []).map((image) => ({ ...mediaFromUrl(image.url), thumbnailUrl: image.thumbnailUrl })),
+  );
+  const [mediaBusy, setMediaBusy] = useState(false);
+
+  const products = useQuery({ queryKey: masterDataKeys.products, queryFn: ({ signal }) => listProducts(signal) });
+  const categories = useQuery({ queryKey: masterDataKeys.categories, queryFn: ({ signal }) => listCategories(signal) });
+  const occasions = useQuery({
+    queryKey: masterDataKeys.bundleOccasions,
+    queryFn: ({ signal }) => listBundleOccasions(signal),
+  });
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    getValues,
+    setValue,
+    formState: { errors },
+  } = useForm<FormInput, unknown, FormOutput>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      name: existing?.name ?? "",
+      subCategoryId: existing?.subCategoryId ?? "",
+      tagline: existing?.tagline ?? "",
+      description: existing?.description ?? "",
+      hsnCode: existing?.hsnCode ?? "",
+      occasionIds: existing?.occasionIds ?? [],
+      discountPercent: existing?.discountPercent ? String(existing.discountPercent) : "",
+      highlights: (existing?.highlights ?? []).map((text) => ({ text })),
+      components: (existing?.items ?? []).map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId,
+        quantity: String(item.quantity),
+        swaps: item.swapOptions.map((swap) => ({ productId: swap.productId, variantId: swap.variantId })),
+      })),
+    },
+  });
+
+  const highlightRows = useFieldArray({ control, name: "highlights" });
+  const { fields, remove, replace } = useFieldArray({ control, name: "components" });
+  const watched = useWatch({ control, name: "components" });
+  const typedDiscount = useWatch({ control, name: "discountPercent" });
+  const pickedOccasions = useWatch({ control, name: "occasionIds" });
+  const chosenSubCategory = useWatch({ control, name: "subCategoryId" });
+
+  // The catalogue lists active products only; one deactivated since it was added is described from the saved record.
+  const catalogue = useMemo(() => products.data ?? [], [products.data]);
+  const byId = useMemo(() => new Map(catalogue.map((product) => [product.id, product])), [catalogue]);
+  const options = useMemo(() => productOptions(catalogue), [catalogue]);
+  const saved = useMemo(() => {
+    const map = new Map<string, { name: string; variantName: string | null; rate: number }>();
+    for (const item of existing?.items ?? []) {
+      for (const line of [item, ...item.swapOptions]) {
+        map.set(`${line.productId}:${line.variantId}`, {
+          name: line.productName,
+          variantName: line.variantName,
+          rate: line.dailyRate,
+        });
+      }
+    }
+    return map;
+  }, [existing]);
+
+  const describe: Describe = {
+    label: (productId, variantId) => {
+      const product = byId.get(productId);
+      const stored = saved.get(`${productId}:${variantId}`);
+      const name = product?.name ?? stored?.name ?? productId;
+      // A plain product's only variant is the product itself, so it is not named.
+      const variantName = product
+        ? product.hasVariants
+          ? product.variants.find((variant) => variant.id === variantId)?.name
+          : null
+        : stored?.variantName;
+      return variantName ? `${name} (${variantName})` : name;
+    },
+    rate: (productId, variantId) => {
+      const product = byId.get(productId);
+      const variant = product?.variants.find((candidate) => candidate.id === variantId);
+      return Number(
+        (variant ?? product)?.retailRate.amount ?? saved.get(`${productId}:${variantId}`)?.rate ?? 0,
+      );
+    },
+  };
+
+  const preview = miniBundlePrice(
+    (watched ?? []).map((line) => ({
+      rate: describe.rate(line.productId, line.variantId),
+      quantity: /^\d+$/.test(line.quantity.trim()) ? Number(line.quantity) : 0,
+    })),
+    /^\d{1,2}(\.\d{1,2})?$/.test(typedDiscount.trim()) ? Math.min(Number(typedDiscount), 90) : 0,
+  );
+
+  const occasionOptions = (occasions.data ?? []).filter(
+    (occasion) => occasion.active || pickedOccasions.includes(occasion.id),
+  );
+  const occasionLabel = (id: string) => {
+    const occasion = occasions.data?.find((candidate) => candidate.id === id);
+    if (!occasion) return id;
+    return occasion.active ? occasion.name : `${occasion.name} (hidden)`;
+  };
+
+  const addOccasion = useMutation({
+    mutationFn: (name: string) => createBundleOccasion({ name }),
+    onSuccess: (occasion) => {
+      queryClient.setQueryData<BundleOccasionView[]>(masterDataKeys.bundleOccasions, (list) =>
+        list ? [...list, occasion] : list,
+      );
+      queryClient.invalidateQueries({ queryKey: masterDataKeys.bundleOccasions });
+      setValue("occasionIds", [...getValues("occasionIds"), occasion.id], { shouldValidate: true });
+      setNewOccasion("");
+      setOccasionError(null);
+    },
+    onError: (error) =>
+      setOccasionError(error instanceof ApiError ? error.message : "Could not add the occasion."),
+  });
+  const submitNewOccasion = () => {
+    const name = newOccasion.trim();
+    if (name) addOccasion.mutate(name);
+    else setOccasionError("Name the occasion");
+  };
+
+  const pickedProduct = byId.get(pickProductId);
+
+  const addPicked = () => {
+    if (!pickedProduct) {
+      setPickError("Choose a product");
+      return;
+    }
+    if (pickedProduct.hasVariants && !pickVariantId) {
+      setPickError("Choose a variant");
+      return;
+    }
+    const parsed = addQuantity.safeParse(pickQuantity);
+    if (!parsed.success) {
+      setPickError(parsed.error.issues[0]?.message ?? "Enter a quantity");
+      return;
+    }
+    // The bundle's rule: the same product and variant twice is one line with the quantities added.
+    const current = getValues("components");
+    const merged = addBundleComponent(
+      current.map((line) => ({
+        productId: line.productId,
+        variantId: line.variantId || undefined,
+        quantity: /^\d+$/.test(line.quantity.trim()) ? Number(line.quantity) : 0,
+      })),
+      pickProductId,
+      parsed.data,
+      variantToStore(pickedProduct, pickVariantId) || undefined,
+    );
+    replace(
+      merged.map((line) => ({
+        productId: line.productId,
+        variantId: line.variantId ?? "",
+        quantity: String(line.quantity),
+        swaps:
+          current.find(
+            (before) => before.productId === line.productId && before.variantId === (line.variantId ?? ""),
+          )?.swaps ?? [],
+      })),
+    );
+    setPickError(null);
+    setPickProductId("");
+    setPickVariantId("");
+    setPickQuantity("1");
+  };
+
+  const mutation = useMutation({
+    mutationFn: (values: FormOutput) =>
+      saveMiniBundle(
+        {
+          name: values.name,
+          subCategoryId: values.subCategoryId,
+          tagline: values.tagline || null,
+          description: values.description || null,
+          hsnCode: values.hsnCode || null,
+          images: media.flatMap((item) =>
+            item.kind === "IMAGE" && item.url
+              ? [
+                  {
+                    url: item.url,
+                    thumbnailUrl: item.thumbnailUrl ?? null,
+                    altText: existing?.images.find((image) => image.url === item.url)?.altText ?? null,
+                  },
+                ]
+              : [],
+          ),
+          highlights: values.highlights.map((row) => row.text),
+          occasionIds: values.occasionIds,
+          items: values.components.map((line) => ({
+            productId: line.productId,
+            variantId: line.variantId || undefined,
+            quantity: line.quantity,
+            swapOptions: line.swaps.map((swap) => ({
+              productId: swap.productId,
+              variantId: swap.variantId || undefined,
+            })),
+          })),
+          discountPercent: values.discountPercent,
+        },
+        existing?.id,
+      ),
+    onSuccess: (miniBundle) => {
+      queryClient.invalidateQueries({ queryKey: miniBundleKeys.all });
+      toast.success(existing ? `${miniBundle.name} updated` : `${miniBundle.name} added`, {
+        description: `${formatMoney({ amount: miniBundle.discountedPrice, currency: "INR" })} per set per day`,
+      });
+      onClose();
+    },
+    onError: (error) =>
+      setFormError(error instanceof ApiError ? error.message : "Could not save the Mini Bundle."),
+  });
+
+  const componentsError = errors.components?.root?.message ?? errors.components?.message;
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={existing ? "Edit Mini Bundle" : "New Mini Bundle"}
+      description="Existing products sold together as one item in the product list. Its price is worked out from them."
+      className="max-w-3xl"
+      bodyClassName="max-h-[66vh] overflow-y-auto"
+      footer={
+        <>
+          {/* The price stays in view while products are picked; the Price step says how it is worked out. */}
+          <p className="mr-auto self-center text-sm text-muted-foreground" aria-hidden="true">
+            {fields.length ? (
+              <>
+                Per set per day{" "}
+                <span className="font-semibold text-foreground tabular">
+                  {formatMoney({ amount: preview.discounted, currency: "INR" })}
+                </span>
+              </>
+            ) : (
+              "Add products to see the price"
+            )}
+          </p>
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button form={FORM_ID} type="submit" disabled={mutation.isPending || mediaBusy}>
+            {mutation.isPending ? <Loader2 className="animate-spin" /> : null}
+            {existing ? "Save changes" : "Create Mini Bundle"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={FORM_ID}
+        className="space-y-4"
+        noValidate
+        onSubmit={handleSubmit((values) => {
+          if (mediaBusy) return;
+          setFormError(null);
+          mutation.mutate(values);
+        })}
+      >
+        {formError ? <Alert tone="error" title={formError} /> : null}
+
+        <FormSection step={1} title="Basics" hint="What it is called and where shoppers find it.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Name" required error={errors.name?.message}>
+              {(props) => <Input {...props} {...register("name")} placeholder="Mandap" autoFocus />}
+            </Field>
+            <Field
+              label="Listed under"
+              required
+              error={errors.subCategoryId?.message}
+              hint="Where shoppers find it among the products"
+            >
+              {(props) => (
+                <Select
+                  {...props}
+                  value={chosenSubCategory}
+                  onChange={(event) => setValue("subCategoryId", event.target.value, { shouldValidate: true })}
+                  disabled={categories.isPending || mutation.isPending}
+                >
+                  <option value="">{categories.isPending ? "Loading categories" : "Choose a sub-category"}</option>
+                  {(categories.data ?? []).map((category) => (
+                    <optgroup
+                      key={category.id}
+                      label={category.active ? category.name : `${category.name} (switched off)`}
+                    >
+                      {category.subCategories.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {sub.active ? sub.name : `${sub.name} (switched off)`}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection step={2} title="Products in one set" hint="Required. Pick products you already have, and any alternatives a customer may swap to.">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-start gap-2">
+              <SearchSelect
+                value={pickProductId}
+                onChange={(value) => {
+                  setPickProductId(value);
+                  setPickVariantId("");
+                  setPickError(null);
+                }}
+                options={options}
+                placeholder={products.isPending ? "Loading catalogue" : "Search by name, SKU or generic name"}
+                disabled={products.isPending || mutation.isPending}
+                aria-label="Product to add"
+                className="min-w-0 flex-1 basis-56"
+              />
+              {pickedProduct?.hasVariants ? (
+                <Select
+                  value={pickVariantId}
+                  onChange={(event) => {
+                    setPickVariantId(event.target.value);
+                    setPickError(null);
+                  }}
+                  disabled={mutation.isPending}
+                  aria-label="Variant to add"
+                  className="w-40"
+                >
+                  <option value="">Choose a variant</option>
+                  {choosableVariants(pickedProduct).map((variant) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.name}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+              <Input
+                value={pickQuantity}
+                onChange={(event) => {
+                  setPickQuantity(event.target.value);
+                  setPickError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addPicked();
+                  }
+                }}
+                inputMode="numeric"
+                aria-label="Quantity to add"
+                className="tabular w-20 text-right"
+                disabled={mutation.isPending}
+              />
+              <Button type="button" variant="outline" onClick={addPicked} disabled={mutation.isPending}>
+                <Plus />
+                Add
+              </Button>
+            </div>
+            {pickError ? <Alert tone="error" title={pickError} /> : null}
+
+            {fields.length === 0 ? (
+              <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
+                No products yet. Search above, set how many one set takes, then press Add.
+              </p>
+            ) : null}
+            {fields.length ? (
+              <ul className="divide-y divide-border rounded-md border border-border">
+                {fields.map((field, index) => {
+                  const line = watched?.[index];
+                  const rowError = errors.components?.[index]?.quantity?.message;
+                  const label = describe.label(field.productId, field.variantId);
+                  const product = byId.get(field.productId);
+                  const stored = existing?.items.find(
+                    (item) => item.productId === field.productId && item.variantId === field.variantId,
+                  );
+                  const inactive =
+                    (Boolean(byId.size) && !product) ||
+                    product?.variants.find((variant) => variant.id === field.variantId)?.active === false;
+                  return (
+                    <li key={field.id} className="space-y-2 px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <MediaThumb media={product?.media} className="size-10 rounded-md" />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-sm font-medium">{label}</span>
+                          {inactive ? <Badge className="ml-2 align-middle">Inactive</Badge> : null}
+                          <span className="block text-xs text-muted-foreground tabular">
+                            {formatMoney({ amount: describe.rate(field.productId, field.variantId), currency: "INR" })}{" "}
+                            each per day
+                          </span>
+                        </div>
+                        <span className="text-xs text-muted-foreground">×</span>
+                        <Input
+                          {...register(`components.${index}.quantity`)}
+                          inputMode="numeric"
+                          aria-label={`Quantity of ${label}`}
+                          aria-invalid={Boolean(rowError)}
+                          className="tabular h-8 w-20 text-right"
+                          disabled={mutation.isPending}
+                        />
+                        <span className="w-10 text-xs text-muted-foreground">
+                          {unitLabel(product?.rateType ?? stored?.rateType)}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          onClick={() => remove(index)}
+                          disabled={mutation.isPending}
+                          aria-label={`Remove ${label} from this Mini Bundle`}
+                          title="Remove"
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                      {rowError ? <p className="text-right text-xs text-destructive">{rowError}</p> : null}
+                      <SwapEditor
+                        index={index}
+                        control={control}
+                        byId={byId}
+                        options={options}
+                        itemProductId={field.productId}
+                        itemVariantId={line?.variantId ?? field.variantId}
+                        describe={describe}
+                        unavailable={
+                          new Set(
+                            (stored?.swapOptions ?? [])
+                              .filter((swap) => !swap.available)
+                              .map((swap) => `${swap.productId}:${swap.variantId}`),
+                          )
+                        }
+                        disabled={mutation.isPending}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {componentsError ? <Alert tone="error" title={componentsError} /> : null}
+          </div>
+        </FormSection>
+
+        <FormSection step={3} title="Price" hint="Worked out from the products. Add a discount if you want one.">
+          <div className="grid items-start gap-4 sm:grid-cols-[10rem_1fr]">
+            <Field label="Discount (%)" error={errors.discountPercent?.message}>
+              {(props) => (
+                <Input {...props} {...register("discountPercent")} inputMode="decimal" placeholder="0" />
+              )}
+            </Field>
+            <p className="rounded-md bg-muted px-3 py-2 text-sm" aria-live="polite">
+              One set for one day:{" "}
+              <span className="font-medium tabular">
+                {formatMoney({ amount: preview.discounted, currency: "INR" })}
+              </span>
+              {preview.discounted !== preview.total ? (
+                <span className="ml-2 text-muted-foreground line-through tabular">
+                  {formatMoney({ amount: preview.total, currency: "INR" })}
+                </span>
+              ) : null}
+              <span className="block text-xs text-muted-foreground">
+                Worked out from the products at retail rates. Customer discounts apply on top of these rates.
+              </span>
+            </p>
+          </div>
+        </FormSection>
+
+        <FormSection step={4} title="Shop page and invoice details" hint="All optional.">
+          <Field label="Tagline" error={errors.tagline?.message}>
+            {(props) => <Input {...props} {...register("tagline")} placeholder="A complete ceremony mandap" />}
+          </Field>
+
+          <Field label="Description" error={errors.description?.message}>
+            {(props) => <Textarea {...props} {...register("description")} />}
+          </Field>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium">Highlights</p>
+            {highlightRows.fields.map((row, index) => {
+              const rowError = errors.highlights?.[index]?.text?.message;
+              return (
+                <div key={row.id}>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      {...register(`highlights.${index}.text`)}
+                      aria-label={`Highlight ${index + 1}`}
+                      aria-invalid={Boolean(rowError)}
+                      disabled={mutation.isPending}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => highlightRows.remove(index)}
+                      disabled={mutation.isPending}
+                      aria-label={`Remove highlight ${index + 1}`}
+                      title="Remove"
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                  {rowError ? <p className="mt-1 text-xs text-destructive">{rowError}</p> : null}
+                </div>
+              );
+            })}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => highlightRows.append({ text: "" })}
+              disabled={mutation.isPending || highlightRows.fields.length >= BUNDLE_HIGHLIGHT_LIMIT}
+            >
+              <Plus />
+              Add highlight
+            </Button>
+          </div>
+
+          <Field label="Occasions" error={errors.occasionIds?.message ?? occasionError ?? undefined}>
+            {(props) => (
+              <div className="space-y-2">
+                <Controller
+                  control={control}
+                  name="occasionIds"
+                  render={({ field }) => (
+                    <ToggleChips
+                      id={props.id}
+                      aria-label="Occasions"
+                      options={occasionOptions.map((occasion) => occasion.id)}
+                      labelFor={occasionLabel}
+                      value={field.value}
+                      onChange={field.onChange}
+                      disabled={mutation.isPending}
+                    />
+                  )}
+                />
+                {canAddOccasion ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={newOccasion}
+                      onChange={(event) => {
+                        setNewOccasion(event.target.value);
+                        setOccasionError(null);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          submitNewOccasion();
+                        }
+                      }}
+                      aria-label="New occasion"
+                      placeholder="New occasion"
+                      className="h-8 max-w-48"
+                      disabled={mutation.isPending || addOccasion.isPending}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={submitNewOccasion}
+                      disabled={mutation.isPending || addOccasion.isPending}
+                    >
+                      {addOccasion.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
+                      Add occasion
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </Field>
+
+          <Field
+            label="HSN / SAC code"
+            hint="Optional. Printed on the invoice's one line for this set; the codes of the items inside are not printed."
+            error={errors.hsnCode?.message}
+          >
+            {(props) => <Input {...props} {...register("hsnCode")} inputMode="numeric" maxLength={8} />}
+          </Field>
+        </FormSection>
+
+        <FormSection step={5} title="Pictures" hint="Optional. The first picture is shown on the product list.">
+          <MediaField
+            media={media}
+            limits={IMAGE_LIMITS}
+            onChange={setMedia}
+            onBusyChange={setMediaBusy}
+            disabled={mutation.isPending}
+            allowUrl={false}
+            expressive
+          />
+        </FormSection>
+      </form>
+    </Dialog>
+  );
+}
+
+/** One numbered part of the form, so a long form reads as a few short steps. */
+function FormSection({ step, title, hint, children }: { step: number; title: string; hint: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
+      <header className="flex items-start gap-2.5">
+        <span
+          aria-hidden="true"
+          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular"
+        >
+          {step}
+        </span>
+        <div>
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** The alternatives a customer may swap one item for; only those listed here are offered. */
+function SwapEditor({
+  index,
+  control,
+  byId,
+  options,
+  itemProductId,
+  itemVariantId,
+  describe,
+  unavailable,
+  disabled,
+}: {
+  index: number;
+  control: Control<FormInput, unknown, FormOutput>;
+  byId: Map<string, ProductView>;
+  options: SearchSelectOption[];
+  itemProductId: string;
+  itemVariantId: string;
+  describe: Describe;
+  /** "productId:variantId" of saved alternatives that cannot be offered now. */
+  unavailable: Set<string>;
+  disabled: boolean;
+}) {
+  const { fields, append, remove } = useFieldArray({ control, name: `components.${index}.swaps` });
+  const [productId, setProductId] = useState("");
+  const [variantId, setVariantId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const picked = byId.get(productId);
+
+  const add = () => {
+    if (!picked) {
+      setError("Choose a product");
+      return;
+    }
+    if (picked.hasVariants && !variantId) {
+      setError("Choose a variant");
+      return;
+    }
+    const chosen = variantToStore(picked, variantId);
+    if (productId === itemProductId && chosen === itemVariantId) {
+      setError("An item cannot be its own alternative");
+      return;
+    }
+    if (fields.some((swap) => swap.productId === productId && swap.variantId === chosen)) {
+      setError("Already listed");
+      return;
+    }
+    append({ productId, variantId: chosen });
+    setProductId("");
+    setVariantId("");
+    setError(null);
+  };
+
+  const item = describe.label(itemProductId, itemVariantId);
+
+  return (
+    <div className="text-xs">
+      <button
+        type="button"
+        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-muted-foreground outline-none transition-colors hover:border-primary/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+      >
+        <ArrowLeftRight className="size-3" aria-hidden="true" />
+        Swap options ({fields.length})
+      </button>
+      {open || fields.length ? (
+        <div className="mt-1.5 space-y-1.5">
+          {fields.length ? (
+            <div className="flex flex-wrap gap-1.5">
+              {fields.map((swap, swapIndex) => {
+                const label = describe.label(swap.productId, swap.variantId);
+                const off = unavailable.has(`${swap.productId}:${swap.variantId}`);
+                return (
+                  <Badge key={swap.id} variant="outline" className="gap-1">
+                    {label}
+                    {off ? <span className="text-destructive">· unavailable</span> : null}
+                    <button
+                      type="button"
+                      onClick={() => remove(swapIndex)}
+                      disabled={disabled}
+                      aria-label={`Remove swap option ${label}`}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </Badge>
+                );
+              })}
+            </div>
+          ) : null}
+          {open ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchSelect
+                value={productId}
+                onChange={(value) => {
+                  setProductId(value);
+                  setVariantId("");
+                  setError(null);
+                }}
+                options={options}
+                placeholder="Alternative product…"
+                disabled={disabled}
+                aria-label={`Alternative product for ${item}`}
+                className="w-56"
+              />
+              {picked?.hasVariants ? (
+                <Select
+                  value={variantId}
+                  onChange={(event) => {
+                    setVariantId(event.target.value);
+                    setError(null);
+                  }}
+                  disabled={disabled}
+                  aria-label="Alternative variant"
+                  className="h-9 w-36"
+                >
+                  <option value="">Variant…</option>
+                  {choosableVariants(picked).map((variant) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.name}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" onClick={add} disabled={disabled}>
+                <Plus />
+                Add alternative
+              </Button>
+            </div>
+          ) : null}
+          {error ? <Alert tone="error" title={error} /> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

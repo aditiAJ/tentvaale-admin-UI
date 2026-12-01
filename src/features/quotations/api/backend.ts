@@ -6,6 +6,7 @@ import type { RateType } from "@/features/master-data/storefront";
 import type {
   QuotationVersionView,
   CreateQuotationRequest,
+  MiniBundleSetRequest,
   QuotationLineView,
   QuotationStatus,
   QuotationPlan,
@@ -47,6 +48,14 @@ interface WireLine {
   remark?: string | null;
   lengthFt?: number | null;
   widthFt?: number | null;
+  bundleGroupId?: string | null;
+  bundleName?: string | null;
+  bundleDiscountPercent?: number | null;
+  miniBundle?: { miniBundleId: number; sets: number; quantityPerSet: number; imageUrl?: string | null } | null;
+  /** Sent by the dispatch details only. */
+  setGroupId?: string | null;
+  setName?: string | null;
+  sets?: number | null;
 }
 
 interface WireQuotation {
@@ -116,7 +125,33 @@ function lineFromWire(line: WireLine): QuotationLineView {
     remark: line.remark,
     lengthFt: line.lengthFt ?? null,
     widthFt: line.widthFt ?? null,
+    bundleGroupId: line.bundleGroupId ?? null,
+    bundleName: line.bundleName ?? null,
+    bundleDiscountPercent: line.bundleDiscountPercent ?? null,
+    miniBundle: line.miniBundle
+      ? {
+          miniBundleId: String(line.miniBundle.miniBundleId),
+          sets: line.miniBundle.sets,
+          quantityPerSet: line.miniBundle.quantityPerSet,
+          imageUrl: line.miniBundle.imageUrl ?? null,
+        }
+      : null,
   };
+}
+
+/** The sets to add, with the ids as the backend takes them. */
+function setsBody(sets: MiniBundleSetRequest[] | undefined) {
+  return sets?.map((set) => ({
+    miniBundleId: Number(set.miniBundleId),
+    sets: set.sets,
+    rentalDays: set.rentalDays,
+    swaps: set.swaps.map((swap) => ({
+      productId: Number(swap.productId),
+      variantId: Number(swap.variantId),
+      toProductId: Number(swap.toProductId),
+      toVariantId: Number(swap.toVariantId),
+    })),
+  }));
 }
 
 export async function getDispatchDetails(orderId: string, signal?: AbortSignal): Promise<DispatchDetails> {
@@ -131,7 +166,9 @@ export async function getDispatchDetails(orderId: string, signal?: AbortSignal):
     eventDate: wire.eventDate ?? null,
     venue: wire.venue ?? null,
     // The price fields are not sent; the line is read like any other and only the dispatch fields are kept.
-    lines: wire.lines.map(lineFromWire).map(dispatchLine),
+    lines: wire.lines.map((line) =>
+      dispatchLine({ ...lineFromWire(line), setGroupId: line.setGroupId ?? null, setName: line.setName ?? null, sets: line.sets ?? null }),
+    ),
   };
 }
 
@@ -216,6 +253,7 @@ export async function createQuotation(request: CreateQuotationRequest): Promise<
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
       })),
+      miniBundles: setsBody(request.miniBundles),
     },
   });
   return fromWire(created);
@@ -250,6 +288,7 @@ export async function updateQuotation(
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
       })),
+      miniBundles: setsBody(request.miniBundles),
     },
   });
   return fromWire(updated);

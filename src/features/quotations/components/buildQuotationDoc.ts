@@ -1,6 +1,7 @@
 import { listPublishedPolicies, type CompanyProfile } from "@/features/settings/api";
 import type { QuotationView } from "@/features/quotations/types";
 import { discountLabel } from "@/features/quotations/discount";
+import { describeContents, rowsOf, setFigures } from "@/features/quotations/setRows";
 import type { DocFunction, DocLine, QuotationDoc } from "./QuotationDocument";
 import { loadImageData, loadMarkData, loadLivePictures, loadQrCodes } from "./pdfAssets";
 
@@ -40,7 +41,9 @@ export async function buildQuotationDoc(
 ): Promise<QuotationDoc> {
   const pictureFor = await loadLivePictures();
   const groups = new Map<string, DocFunction>();
-  for (const line of q.lines) {
+  // A Mini Bundle's lines are one row on the customer's paper: contents by name and quantity, no part's price.
+  for (const rowLines of rowsOf(q.lines, (l) => (l.miniBundle ? l.bundleGroupId : null))) {
+    const line = rowLines[0];
     const key = line.functionName ? `${line.functionName}|${line.functionDate ?? ""}` : "";
     let group = groups.get(key);
     if (!group) {
@@ -64,7 +67,26 @@ export async function buildQuotationDoc(
       // The catalogue's picture today (variant first), not the copy the line saved when it was written.
       image: pictureFor(line.productId, line.variantId, line.imageUrl),
     };
-    group.lines.push(row);
+    const set = line.miniBundle;
+    if (!set) {
+      group.lines.push(row);
+      continue;
+    }
+    const figures = setFigures(rowLines.map((l) => amount(l.lineTotal)), set.sets, line.rentalDays);
+    const remarks = [...new Set(rowLines.map((l) => l.remark).filter((r): r is string => Boolean(r)))];
+    group.lines.push({
+      name: line.bundleName ?? "Mini Bundle",
+      variant: null,
+      remark: remarks.join("; ") || null,
+      contents: describeContents(rowLines.map((l) => ({ name: l.productName, quantity: l.quantity, rateType: l.rateType }))),
+      quantity: set.sets,
+      rateType: null,
+      days: line.rentalDays,
+      rate: figures.ratePerSetDay,
+      amount: figures.total,
+      category: "Mini Bundles",
+      image: set.imageUrl ?? null,
+    });
   }
 
   const urls = [...new Set([...groups.values()].flatMap((g) => g.lines).map((l) => l.image).filter((u): u is string => Boolean(u)))];

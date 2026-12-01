@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { setsLabel } from "@/features/quotations/setRows";
 import { Printer } from "lucide-react";
 import { DOCUMENT_LABEL, billingKeys, getDocument, type DocumentBody } from "@/features/billing/api";
 import { canMakeInvoicePdf, type InvoiceBody } from "@/features/billing/invoice/buildInvoiceDoc";
@@ -122,9 +123,10 @@ export function DocumentPage({ documentId }: { documentId: string }) {
                 <tr key={i} className="border-b border-border">
                   <td className="py-2">
                     {l.description}
+                    {l.contents ? <span className="block text-xs text-muted-foreground">Includes {l.contents}</span> : null}
                     {l.remark ? <span className="block text-xs italic text-muted-foreground">{l.remark}</span> : null}
                   </td>
-                  <td className="tabular py-2 text-right">{l.quantity}</td>
+                  <td className="tabular py-2 text-right">{l.unit === "Set" ? setsLabel(l.quantity) : l.quantity}</td>
                   <td className="tabular py-2 text-right">{l.days}</td>
                   <td className="tabular py-2 text-right">{inr(l.amount)}</td>
                 </tr>

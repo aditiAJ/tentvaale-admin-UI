@@ -3,6 +3,7 @@
  * box to tick as it is loaded, then a place for each side to sign. It carries no number of its own; it is known by the order.
  */
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Fragment } from "react";
 import {
   Footer,
   HEAD,
@@ -25,6 +26,8 @@ export interface ChallanEntry {
   unit: string | null;
   /** A key of `ChallanDoc.images`; null when there is no picture. */
   image: string | null;
+  /** For an item of a Mini Bundle's sets: its items follow one another under one heading. */
+  set: { id: string; label: string } | null;
 }
 
 export interface ChallanDoc {
@@ -64,6 +67,8 @@ function styles(c: ReturnType<typeof make>["c"]) {
     chip: { alignSelf: "flex-start", backgroundColor: c.soft, fontSize: 7.5, fontWeight: 600, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, marginTop: 3 },
     detail: { color: c.muted, fontSize: 7.5, marginTop: 3 },
     remark: { fontSize: 7.5, marginTop: 3, paddingLeft: 6, borderLeftWidth: 2, borderLeftColor: c.gold },
+    setHead: { paddingTop: 6, paddingBottom: 3 },
+    setName: { fontWeight: 700, fontSize: 8.5, color: c.gold },
     qty: { width: 64, alignItems: "flex-end" },
     qtyValue: { color: c.gold, fontWeight: 700, fontSize: 16, lineHeight: 1 },
     qtyLabel: { color: c.muted, fontSize: 6, letterSpacing: 0.8, marginTop: 2 },
@@ -131,7 +136,13 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
           {doc.entries.map((e, i) => {
             const picture = e.image ? (doc.images[e.image] ?? null) : null;
             return (
-              <View style={x.row} key={`${e.name}-${i}`} wrap={false}>
+              <Fragment key={`${e.name}-${i}`}>
+              {e.set && doc.entries[i - 1]?.set?.id !== e.set.id ? (
+                <View style={x.setHead} wrap={false} minPresenceAhead={60}>
+                  <Text style={x.setName}>Mini Bundle: {e.set.label}</Text>
+                </View>
+              ) : null}
+              <View style={x.row} wrap={false}>
                 <View style={x.tick}>
                   <View style={x.box} />
                 </View>
@@ -157,6 +168,7 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
                   <Text style={x.qtyLabel}>{e.unit ?? (e.quantity === 1 ? "UNIT" : "UNITS")}</Text>
                 </View>
               </View>
+              </Fragment>
             );
           })}
 

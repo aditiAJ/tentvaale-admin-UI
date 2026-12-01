@@ -4,6 +4,7 @@ import { shortDate, type DocCompany } from "@/features/quotations/components/Quo
 import { loadImageData, loadLivePictures, loadMarkData } from "@/features/quotations/components/pdfAssets";
 import { listProducts } from "@/features/master-data/api";
 import type { OrderView } from "@/features/orders/types";
+import { setsLabel } from "@/features/quotations/setRows";
 import type { DispatchDoc, DispatchEntry, DispatchGroup } from "./DispatchListDocument";
 import { pickPlan } from "./pickPlan";
 
@@ -24,6 +25,8 @@ export interface Source {
   image: string | null;
   /** What the quantity counts when it is not pieces; null for pieces. */
   unit: string | null;
+  /** For an item of a Mini Bundle's sets: the group, and "Mandap (2 sets)". */
+  set: { id: string; label: string } | null;
 }
 
 const UNIT_OF = { SqFt: "SQ FT", SQFT: "SQ FT", RFt: "RFT", RFT: "RFT" } as const;
@@ -45,6 +48,7 @@ export function sourcesOf(
       occasion: l.functionName ? [l.functionName, shortDate(l.functionDate)].filter(Boolean).join(" · ") : null,
       image: l.oneTime || !l.productId ? null : pictureFor(l.productId, l.variantId, l.imageUrl),
       unit: unitFor(l.rateType ?? (l.productId ? rateOf.get(String(l.productId)) : null)),
+      set: l.setGroupId ? { id: l.setGroupId, label: `${l.setName ?? "Mini Bundle"} (${setsLabel(l.sets ?? 1)})` } : null,
     }));
   }
   return order.lines.map((l) => ({
@@ -56,6 +60,7 @@ export function sourcesOf(
     occasion: null,
     image: l.productId ? pictureFor(l.productId, l.variantId, null) : null,
     unit: l.productId ? unitFor(l.rateType ?? rateOf.get(String(l.productId))) : null,
+    set: l.set ? { id: l.set.groupId, label: `${l.set.name} (${setsLabel(l.set.sets)})` } : null,
   }));
 }
 
@@ -81,7 +86,8 @@ export async function buildDispatchDoc(
   const other: DispatchEntry[] = [];
   const entry = (s: Source, quantity: number, location: string | null, note: string | null): DispatchEntry => {
     const [name, variant] = splitName(s.name);
-    return { name, variant, remark: s.remark, occasion: s.occasion, quantity, unit: s.unit, image: s.image, location, note };
+    const partOf = s.set ? `Part of ${s.set.label}` : null;
+    return { name, variant, remark: s.remark, occasion: s.occasion, partOf, quantity, unit: s.unit, image: s.image, location, note };
   };
 
   for (const s of sources) {
