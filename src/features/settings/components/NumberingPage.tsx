@@ -22,6 +22,7 @@ const LABEL: Record<NumberedDocument, string> = {
   ORDER: "Orders",
   CREDIT_NOTE: "Credit notes",
   STOCK_MOVEMENT: "Stock movements",
+  DELIVERY_CHALLAN: "Delivery challans",
   INVOICE: "Invoices",
   RECEIPT: "Receipts",
 };

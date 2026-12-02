@@ -7,6 +7,7 @@ import { Download, Loader2, Printer } from "lucide-react";
 import { getOrder, orderKeys } from "@/features/orders/api";
 import { dispatchDetailsKey, getDispatchDetails } from "@/features/quotations/api";
 import { getCompany, settingsKeys } from "@/features/settings/api";
+import { liveChallans, useChallanBoard } from "@/features/orders/challans/api";
 import { BackButton } from "@/components/back-button";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,16 @@ import { Skeleton } from "@/components/ui/skeleton";
  * card per item with its picture, grouped by warehouse; the challan is the whole order with boxes to tick and places to sign.
  * Previewed here, then downloaded or printed.
  */
-export function DispatchPrintPage({ orderId, paper = "dispatch" }: { orderId: string; paper?: "dispatch" | "challan" }) {
+export function DispatchPrintPage({
+  orderId,
+  paper = "dispatch",
+  challanId = "",
+}: {
+  orderId: string;
+  paper?: "dispatch" | "challan";
+  /** For the challan: one truck's challan by id, "all" for every truck of the order, empty for the whole order. */
+  challanId?: string;
+}) {
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const order = useQuery({
@@ -35,6 +45,7 @@ export function DispatchPrintPage({ orderId, paper = "dispatch" }: { orderId: st
     staleTime: 0,
   });
   const company = useQuery({ queryKey: settingsKeys.company, queryFn: ({ signal }) => getCompany(signal) });
+  const trucks = useChallanBoard(orderId, paper === "challan" && challanId !== "");
   const [pdf, setPdf] = useState<{ key: string; url: string; missing: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -42,8 +53,10 @@ export function DispatchPrintPage({ orderId, paper = "dispatch" }: { orderId: st
   const q = quotation.data;
   const c = company.data;
   // The quotation is only waited for when there is one; an order without one is listed from its own lines.
-  const ready = Boolean(o) && !company.isPending && (quotationId === "" || !quotation.isPending);
-  const key = `${paper}:${o?.id}:${o?.status}:${theme}`;
+  const loads = challanId === "all" ? liveChallans(trucks.data) : (trucks.data?.challans ?? []).filter((c) => c.id === challanId);
+  const ready =
+    Boolean(o) && !company.isPending && (quotationId === "" || !quotation.isPending) && (challanId === "" || trucks.isSuccess);
+  const key = `${paper}:${o?.id}:${o?.status}:${theme}:${challanId}:${trucks.dataUpdatedAt}`;
 
   useEffect(() => {
     if (!ready || !o) return;
@@ -60,9 +73,10 @@ export function DispatchPrintPage({ orderId, paper = "dispatch" }: { orderId: st
             import("@/features/orders/challan/ChallanDocument"),
             import("@/features/orders/challan/buildChallanDoc"),
           ]);
-          const doc = await buildChallanDoc(o, q, c);
-          blob = await render(<ChallanDocument doc={doc} theme={theme} />).toBlob();
-          missing = doc.picturesMissing;
+          if (challanId !== "" && loads.length === 0) throw new Error("No truck challan to print.");
+          const docs = challanId === "" ? [await buildChallanDoc(o, q, c)] : await Promise.all(loads.map((load) => buildChallanDoc(o, q, c, load)));
+          blob = await render(<ChallanDocument docs={docs} theme={theme} />).toBlob();
+          missing = docs.reduce((sum, doc) => sum + doc.picturesMissing, 0);
         } else {
           const [{ DispatchListDocument }, { buildDispatchDoc }] = await Promise.all([
             import("@/features/orders/dispatch/DispatchListDocument"),
@@ -84,6 +98,7 @@ export function DispatchPrintPage({ orderId, paper = "dispatch" }: { orderId: st
       cancelled = true;
       if (made) URL.revokeObjectURL(made);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` carries what `loads` is made from
   }, [ready, o, q, c, theme, key, paper]);
 
   const failure = (title: string) => (
@@ -97,7 +112,8 @@ export function DispatchPrintPage({ orderId, paper = "dispatch" }: { orderId: st
   if (order.isError || !o) return failure("The order could not be loaded.");
 
   const current = pdf?.key === key ? pdf.url : null;
-  const fileName = `${paper === "challan" ? "Challan" : "Dispatch"}-${o.orderNumber}.pdf`;
+  const single = challanId !== "" && challanId !== "all" ? loads[0]?.challanNumber : null;
+  const fileName = `${paper === "challan" ? "Challan" : "Dispatch"}-${single ?? o.orderNumber}${challanId === "all" ? "-trucks" : ""}.pdf`;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">

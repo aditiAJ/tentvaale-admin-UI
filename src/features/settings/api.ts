@@ -65,7 +65,7 @@ export const policyHistory = (kind: PolicyKind, signal?: AbortSignal) =>
 export const publishPolicy = (kind: PolicyKind, input: { title: string; body: string }) =>
   apiFetch<Policy>(`${BASE}/config/policies/${kind}`, { method: "PUT", body: input });
 
-export type NumberedDocument = "QUOTATION" | "ORDER" | "CREDIT_NOTE" | "STOCK_MOVEMENT" | "INVOICE" | "RECEIPT";
+export type NumberedDocument = "QUOTATION" | "ORDER" | "CREDIT_NOTE" | "STOCK_MOVEMENT" | "DELIVERY_CHALLAN" | "INVOICE" | "RECEIPT";
 
 /** How one kind of document is numbered; `example` is the next number as it will look. */
 export interface Numbering {

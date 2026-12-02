@@ -27,7 +27,7 @@ export interface Source {
 }
 
 const UNIT_OF = { SqFt: "SQ FT", SQFT: "SQ FT", RFt: "RFT", RFT: "RFT" } as const;
-const unitFor = (rateType: string | null | undefined) => UNIT_OF[rateType as keyof typeof UNIT_OF] ?? null;
+export const unitFor = (rateType: string | null | undefined) => UNIT_OF[rateType as keyof typeof UNIT_OF] ?? null;
 
 export function sourcesOf(
   order: OrderView,

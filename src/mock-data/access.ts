@@ -137,7 +137,8 @@ export const MOCK_ACCESS_OPTIONS: AccessOptions = {
       title: "Stock and dispatch",
       boxes: [
         { permission: "STOCK_VIEW", label: "View", description: "Stock movement and availability screens", sensitive: false, requires: [] },
-        { permission: "STOCK_MOVE", label: "Dispatch and return", description: "Record stock movements", sensitive: false, requires: ["STOCK_VIEW", "ORDER_VIEW"] },
+        { permission: "STOCK_MOVE", label: "Dispatch and return", description: "Record stock movements, and prepare truck challans", sensitive: false, requires: ["STOCK_VIEW", "ORDER_VIEW"] },
+        { permission: "STOCK_LOAD_ACCEPT", label: "Accept loading", description: "Confirm a truck challan is loaded, which dispatches its goods", sensitive: false, requires: ["STOCK_VIEW", "STOCK_MOVE"] },
       ],
     },
     {
@@ -208,7 +209,7 @@ export const MOCK_ACCESS_OPTIONS: AccessOptions = {
       "PAYMENT_SETUP_EDIT", "PAYMENT_SETUP_DELETE", "QUOTATION_VIEW", "QUOTATION_ADD",
       "QUOTATION_EDIT_DRAFT", "QUOTATION_EDIT_SENT", "QUOTATION_SEND", "QUOTATION_ACCEPT",
       "QUOTATION_CLOSE", "QUOTATION_WAIVE_DEPOSIT", "ORDER_VIEW", "ORDER_CONVERT",
-      "ORDER_PROGRESS", "ORDER_EDIT", "ORDER_CANCEL", "STOCK_VIEW", "STOCK_MOVE", "PAYMENT_VIEW",
+      "ORDER_PROGRESS", "ORDER_EDIT", "ORDER_CANCEL", "STOCK_VIEW", "STOCK_MOVE", "STOCK_LOAD_ACCEPT", "PAYMENT_VIEW",
       "PAYMENT_ADD", "PAYMENT_VERIFY", "PAYMENT_SCHEDULE", "PAYMENT_EDIT", "PAYMENT_VOID",
       "PAYMENT_REFUND", "INVOICE_VIEW", "INVOICE_ISSUE", "DEPOSIT_VIEW", "DEPOSIT_SETTLE",
       "CREDIT_NOTE_VIEW", "CREDIT_NOTE_ISSUE", "CREDIT_NOTE_CANCEL", "NOTIFICATION_VIEW",
@@ -234,7 +235,7 @@ export const MOCK_ACCESS_OPTIONS: AccessOptions = {
     WAREHOUSE: [
       "PRODUCT_VIEW", "BUNDLE_VIEW", "WAREHOUSE_VIEW", "WAREHOUSE_ADD", "WAREHOUSE_EDIT",
       "WAREHOUSE_STOCK", "TRUCK_VIEW", "TRUCK_ADD", "TRUCK_EDIT", "SUPPLIER_VIEW", "ORDER_VIEW",
-      "STOCK_VIEW", "STOCK_MOVE",
+      "STOCK_VIEW", "STOCK_MOVE", "STOCK_LOAD_ACCEPT",
     ],
   },
 };

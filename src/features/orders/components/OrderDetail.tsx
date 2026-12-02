@@ -31,6 +31,8 @@ import { inventoryKeys, listStockMovementsByOrder } from "@/features/inventory/a
 import type { MovementDirection } from "@/features/inventory/types";
 import { orderFulfilment, type OrderFulfilment } from "@/features/inventory/fulfilment";
 import { RecordMovementDialog } from "@/features/inventory/components/RecordMovementDialog";
+import { ChallansPanel } from "@/features/orders/challans/ChallansSection";
+import { liveChallans, useChallanBoard } from "@/features/orders/challans/api";
 import { depositKeys, getDepositByOrder } from "@/features/deposits/api";
 import { ALLOWED_NEXT, type DepositLedgerView } from "@/features/deposits/types";
 import {
@@ -165,6 +167,22 @@ function OrderWorkspace({ order }: { order: OrderView }) {
     retry: false,
   });
 
+  // Trucks loaded through challans: dispatching by hand beside them is allowed, with a warning.
+  const challanBoard = useChallanBoard(order.id, order.status !== "CANCELLED");
+  const [trucksOpen, setTrucksOpen] = useState(false);
+  const truckCount = liveChallans(challanBoard.data).length;
+  const showTrucks = challanBoard.isSuccess && (order.status === "CONFIRMED" || order.status === "DISPATCHED" || truckCount > 0);
+  const startMove = (direction: MovementDirection) => {
+    if (
+      direction === "OUTWARD" &&
+      liveChallans(challanBoard.data).length > 0 &&
+      !window.confirm("This order is dispatched with truck challans. Goods dispatched here are not on any challan. Continue?")
+    ) {
+      return;
+    }
+    setMoving(direction);
+  };
+
   const fulfilment = useMemo(
     () => (movements.data ? orderFulfilment(order, movements.data) : null),
     [order, movements.data],
@@ -223,6 +241,13 @@ function OrderWorkspace({ order }: { order: OrderView }) {
                   <FileText />
                   Delivery challan
                 </Link>
+                {showTrucks ? (
+                  <Button size="sm" variant="outline" onClick={() => setTrucksOpen(true)}>
+                    <Truck />
+                    Trucks &amp; challans
+                    {truckCount ? <Badge className="ml-0.5 px-1.5 py-0">{truckCount}</Badge> : null}
+                  </Button>
+                ) : null}
               </>
             ) : null}
             {order.status === "CONFIRMED" && canCancel ? (
@@ -247,7 +272,7 @@ function OrderWorkspace({ order }: { order: OrderView }) {
               writeStock: canWriteStock,
               writeDeposit: canWriteDeposit,
             }}
-            onMove={setMoving}
+            onMove={startMove}
             onAct={setActing}
             onSettle={setSettling}
           />
@@ -313,6 +338,10 @@ function OrderWorkspace({ order }: { order: OrderView }) {
           <VenueRow venue={details.data.venue} onEdit={canEditVenue && quotation.data ? () => setEditingVenue(true) : undefined} />
         </Card>
       ) : null}
+      {trucksOpen ? (
+        <ChallansPanel order={order} venue={details.data?.venue?.text ?? null} onClose={() => setTrucksOpen(false)} />
+      ) : null}
+
       {editingVenue && quotation.data ? <VenueDialog quotation={quotation.data} onClose={() => setEditingVenue(false)} /> : null}
       {editingDate && quotation.data ? <EventDateDialog quotation={quotation.data} onClose={() => setEditingDate(false)} /> : null}
 

@@ -1,6 +1,7 @@
 /**
- * An order's delivery challan as a PDF, in the quotation's header and footer: every item of the order with its picture and a
- * box to tick as it is loaded, then a place for each side to sign. It carries no number of its own; it is known by the order.
+ * An order's delivery challan as a PDF, in the quotation's header and footer: the items with their pictures and a box to tick
+ * as each is loaded, then a place for each side to sign. For a truck or porter load (`load`), only what that vehicle carries,
+ * with its number, vehicle, driver, pickup and drop; without one, the whole order, known by the order number.
  */
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import {
@@ -25,6 +26,20 @@ export interface ChallanEntry {
   unit: string | null;
   /** A key of `ChallanDoc.images`; null when there is no picture. */
   image: string | null;
+  /** The warehouse it is picked up from, on a truck's challan. */
+  pickup?: string | null;
+}
+
+/** One truck or porter load. */
+export interface ChallanLoad {
+  number: string;
+  /** "GJ06 AB 1234 · Tempo" or the porter's company and vehicle. */
+  vehicle: string;
+  driver: string | null;
+  pickups: { name: string; address: string | null }[];
+  drop: string | null;
+  /** "12 Dec 2026 · 08:30", when set. */
+  leaves: string | null;
 }
 
 export interface ChallanDoc {
@@ -39,6 +54,7 @@ export interface ChallanDoc {
   company: DocCompany;
   images: Record<string, string>;
   picturesMissing: number;
+  load?: ChallanLoad;
 }
 
 const PHOTO = 58;
@@ -75,23 +91,41 @@ function styles(c: ReturnType<typeof make>["c"]) {
   });
 }
 
-export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocTheme }) {
+/** Every challan given, one after the other in one file (a page set each). */
+export function ChallanDocument({ docs, theme }: { docs: ChallanDoc[]; theme: DocTheme }) {
+  const first = docs[0];
+  const title = docs.length === 1 && first.load ? `Delivery challan ${first.load.number}` : `Delivery challan ${first.orderNumber}`;
+  return (
+    <Document title={title} author={first.company.name} subject={`Delivery challan for ${first.customer.name}`}>
+      {docs.map((doc, i) => (
+        <ChallanPage key={doc.load?.number ?? i} doc={doc} theme={theme} />
+      ))}
+    </Document>
+  );
+}
+
+function ChallanPage({ doc, theme }: { doc: ChallanDoc; theme: DocTheme }) {
   const { s, c } = make(theme);
   const x = styles(c);
   const co = doc.company;
+  const load = doc.load;
   const meta = [
+    ...(load ? [{ icon: "doc" as IconName, label: "CHALLAN NO.", value: load.number }] : []),
     { icon: "doc" as IconName, label: "ORDER NO.", value: doc.orderNumber },
     { icon: "calendar" as IconName, label: "EVENT DATE", value: longDate(doc.eventDate) ?? "To be confirmed" },
     { icon: "pin" as IconName, label: "VENUE", value: doc.venue ?? "To be confirmed" },
     { icon: "user" as IconName, label: "CUSTOMER", value: doc.customer.name },
-  ];
-  const subtitle = doc.quotationNumber ? `Order ${doc.orderNumber} · from ${doc.quotationNumber}` : `Order ${doc.orderNumber}`;
+  ].slice(0, 4);
+  const subtitle = load
+    ? `${load.number} · order ${doc.orderNumber}`
+    : doc.quotationNumber
+      ? `Order ${doc.orderNumber} · from ${doc.quotationNumber}`
+      : `Order ${doc.orderNumber}`;
   // Pieces only: square feet and running feet are not units, and adding them to pieces would mean nothing.
   const pieces = doc.entries.reduce((sum, e) => sum + (e.unit ? 0 : e.quantity), 0);
   const cu = doc.customer;
 
   return (
-    <Document title={`Delivery challan ${doc.orderNumber}`} author={co.name} subject={`Delivery challan for ${cu.name}`}>
       <Page size="A4" style={s.page}>
         <Header s={s} doc={doc} big title="DELIVERY CHALLAN" subtitle={subtitle} meta={meta} />
         <View style={s.body}>
@@ -109,9 +143,34 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
               {cu.address ? <Text style={x.partyLine}>{cu.address}</Text> : null}
               {cu.phone || cu.email ? <Text style={x.partyLine}>{[cu.phone, cu.email].filter(Boolean).join(" · ")}</Text> : null}
               {cu.gstin ? <Text style={x.partyLine}>GSTIN {cu.gstin}</Text> : null}
-              {doc.venue ? <Text style={x.partyLine}>Venue: {doc.venue}</Text> : null}
+              {load?.drop ? (
+                <Text style={x.partyLine}>Drop: {load.drop}</Text>
+              ) : doc.venue ? (
+                <Text style={x.partyLine}>Venue: {doc.venue}</Text>
+              ) : null}
             </View>
           </View>
+
+          {load ? (
+            <View style={x.party} wrap={false}>
+              <View style={x.partyBox}>
+                <Text style={x.partyLabel}>VEHICLE</Text>
+                <Text style={x.partyName}>{load.vehicle}</Text>
+                {load.driver ? <Text style={x.partyLine}>Driver: {load.driver}</Text> : null}
+                {load.leaves ? <Text style={x.partyLine}>Leaves: {load.leaves}</Text> : null}
+              </View>
+              <View style={x.partyBox}>
+                <Text style={x.partyLabel}>PICKUP FROM</Text>
+                {load.pickups.map((p) => (
+                  <View key={p.name}>
+                    <Text style={[x.partyName, { fontSize: 9 }]}>{p.name}</Text>
+                    {p.address ? <Text style={x.partyLine}>{p.address}</Text> : null}
+                  </View>
+                ))}
+                {load.pickups.length === 0 ? <Text style={x.partyLine}>Typed items only</Text> : null}
+              </View>
+            </View>
+          ) : null}
 
           <View style={[s.strip, { paddingVertical: 8, marginTop: 10 }]} wrap={false}>
             <Text style={{ fontSize: 8.5 }}>
@@ -127,7 +186,7 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
             <Text style={[x.th, { flex: 1 }]}>ITEM</Text>
             <Text style={[x.th, { width: 64, textAlign: "right" }]}>QUANTITY</Text>
           </View>
-          {doc.entries.length === 0 ? <Text style={[s.muted, { marginTop: 12 }]}>This order has no items.</Text> : null}
+          {doc.entries.length === 0 ? <Text style={[s.muted, { marginTop: 12 }]}>{load ? "This challan has no items." : "This order has no items."}</Text> : null}
           {doc.entries.map((e, i) => {
             const picture = e.image ? (doc.images[e.image] ?? null) : null;
             return (
@@ -149,6 +208,7 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
                 <View style={x.item}>
                   <Text style={x.name}>{e.name}</Text>
                   {e.variant ? <Text style={x.chip}>{e.variant}</Text> : null}
+                  {e.pickup ? <Text style={x.detail}>From {e.pickup}</Text> : null}
                   {e.occasion ? <Text style={x.detail}>{e.occasion}</Text> : null}
                   {e.remark ? <Text style={x.remark}>{e.remark}</Text> : null}
                 </View>
@@ -168,6 +228,14 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
               <Text style={x.signLine}>Name:</Text>
               <Text style={x.signLine}>Date:</Text>
             </View>
+            {load ? (
+              <View style={x.signBox}>
+                <View style={x.signSpace} />
+                <Text style={x.signWho}>Driver</Text>
+                <Text style={x.signLine}>Name:</Text>
+                <Text style={x.signLine}>Date:</Text>
+              </View>
+            ) : null}
             <View style={x.signBox}>
               <View style={x.signSpace} />
               <Text style={x.signWho}>Received by (client)</Text>
@@ -178,6 +246,5 @@ export function ChallanDocument({ doc, theme }: { doc: ChallanDoc; theme: DocThe
         </View>
         <Footer s={s} company={co} />
       </Page>
-    </Document>
   );
 }

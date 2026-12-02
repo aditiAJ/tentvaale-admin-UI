@@ -47,7 +47,16 @@ type FormInput = z.input<typeof schema>;
 type FormOutput = z.output<typeof schema>;
 
 /** Add or edit one truck — see WarehouseDialog for why it is one dialog. */
-export function TruckDialog({ existing, onClose }: { existing?: TruckView; onClose: () => void }) {
+export function TruckDialog({
+  existing,
+  onClose,
+  onCreated,
+}: {
+  existing?: TruckView;
+  onClose: () => void;
+  /** Called with a new truck before the dialog closes, for a form that picks it straight away (a delivery challan). */
+  onCreated?: (truck: TruckView) => void;
+}) {
   const canSwitchOff = useCan("TRUCK_DELETE");
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
@@ -89,6 +98,7 @@ export function TruckDialog({ existing, onClose }: { existing?: TruckView; onClo
     onSuccess: (truck) => {
       queryClient.invalidateQueries({ queryKey: masterDataKeys.trucks });
       toast.success(existing ? `${truck.registration} updated` : `${truck.registration} added`);
+      if (!existing) onCreated?.(truck);
       onClose();
     },
     onError: (error) =>
