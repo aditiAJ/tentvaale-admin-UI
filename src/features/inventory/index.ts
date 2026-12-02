@@ -9,6 +9,9 @@ export {
 export { StockMovementsPage } from "./components/StockMovementsPage";
 export { RecordMovementDialog } from "./components/RecordMovementDialog";
 export { AvailabilityPage } from "./components/AvailabilityPage";
+export { StockTransfersPage } from "./components/StockTransfersPage";
+export { NewStockTransferPage } from "./components/NewStockTransferPage";
+export { StockTransferDetail } from "./components/StockTransferDetail";
 export type {
   StockMovementView,
   StockMovementRow,
