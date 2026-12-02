@@ -129,7 +129,8 @@ export interface DocumentBody {
     signatureUrl?: string | null;
   };
   buyer?: { name?: string; email?: string | null; gstin?: string | null; state?: string | null; phone?: string | null };
-  lines?: { description: string; remark?: string; quantity: number; days: number; amount: number }[];
+  /** A Mini Bundle is one line: `unit` "Set", `quantity` the number of sets, `contents` what they hold. */
+  lines?: { description: string; remark?: string; quantity: number; unit?: string; contents?: string; days: number; amount: number }[];
   itemsTotal?: number;
   discounts?: number;
   delivery?: number;

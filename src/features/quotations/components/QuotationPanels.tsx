@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
+import { setsLabel } from "@/features/quotations/setRows";
 import { listQuotationVersions, quotationKeys } from "@/features/quotations/api";
 import { discountSuffix } from "@/features/quotations/discount";
 import { IS_MOCK } from "@/services/data-source";
@@ -34,7 +36,13 @@ export function QuotationVersions({ quotationId }: { quotationId: string }) {
             </summary>
             <div className="mt-3 space-y-1 text-xs text-muted-foreground">
               {version.lines.map((line, index) => (
-                <p key={index} className="flex justify-between gap-3">
+                <Fragment key={index}>
+                {line.miniBundle && version.lines[index - 1]?.bundleGroupId !== line.bundleGroupId ? (
+                  <p className="pt-1 font-medium text-foreground">
+                    Mini Bundle: {line.bundleName} · {setsLabel(line.miniBundle.sets)}
+                  </p>
+                ) : null}
+                <p className={line.miniBundle ? "flex justify-between gap-3 pl-3" : "flex justify-between gap-3"}>
                   <span>
                     {line.productName} × {line.quantity}
                     {line.rateType === "RFT" ? " running ft" : line.rateType === "SQFT" ? " sq ft" : ""} for {line.rentalDays} day
@@ -42,6 +50,7 @@ export function QuotationVersions({ quotationId }: { quotationId: string }) {
                   </span>
                   <span className="tabular">{formatMoney(line.lineTotal)}</span>
                 </p>
+                </Fragment>
               ))}
               <p className="pt-1">
                 Delivery {formatMoney(version.deliveryCharge)} · Transportation {formatMoney(version.transportationCharge)} ·

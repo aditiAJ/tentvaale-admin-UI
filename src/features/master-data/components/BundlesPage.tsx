@@ -1,9 +1,10 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Eye, EyeOff, Info, Pencil, Plus, Search, Shapes, Star, Tags, Trash2 } from "lucide-react";
+import { Boxes, Eye, EyeOff, Info, Pencil, Plus, Search, Shapes, Star, Tags, Trash2 } from "lucide-react";
 import {
   deleteBundle,
   listBundles,
@@ -24,7 +25,7 @@ import { useCan } from "@/features/auth";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -134,6 +135,10 @@ export function BundlesPage() {
         description="Groups of products offered together. The price is worked out from the products."
         actions={
           <>
+            <Link href="/master-data/bundles/mini" className={buttonVariants()}>
+              <Boxes />
+              Mini Bundles
+            </Link>
             <Button variant="outline" onClick={() => setManagingOccasions(true)}>
               <Tags />
               Occasions

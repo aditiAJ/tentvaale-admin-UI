@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { SetHeadingRow } from "@/features/quotations/components/SetHeadingRow";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -817,11 +818,25 @@ function OrderLines({
           </tr>
         </THead>
         <TBody>
-          {lines.map((line) => {
+          {lines.map((line, index) => {
             const progress = firstOf.has(line.id) ? fulfilment?.byProduct.get(line.productId) : undefined;
             const { name, variant } = splitVariant(line.productName);
+            const set = line.set;
+            const startsSet = set && lines[index - 1]?.set?.groupId !== set.groupId;
             return (
-              <TR key={line.id}>
+              <Fragment key={line.id}>
+              {startsSet ? (
+                <SetHeadingRow
+                  name={set.name}
+                  sets={set.sets}
+                  days={line.rentalDays}
+                  discountPercent={set.discountPercent}
+                  lineTotals={lines.filter((l) => l.set?.groupId === set.groupId).map((l) => Number(l.lineTotal.amount))}
+                  before={0}
+                  between={fulfilment ? 5 : 3}
+                />
+              ) : null}
+              <TR>
                 <TD>
                   <div className="flex items-center gap-2.5">
                     <MediaThumb media={media(line.productId, line.variantId)} />
@@ -846,6 +861,7 @@ function OrderLines({
                 ) : null}
                 <TD className="text-right tabular font-medium">{formatMoney(line.lineTotal)}</TD>
               </TR>
+              </Fragment>
             );
           })}
         </TBody>

@@ -27,7 +27,8 @@ export type DocTheme = "light" | "dark";
 
 /** What a line's quantity counts, as the document prints it. */
 const UNIT = { Qty: "Nos.", RFt: "Running ft", SqFt: "Sq ft" } as const;
-const unitOf = (line: { rateType: "Qty" | "RFt" | "SqFt" | null }) => UNIT[line.rateType ?? "Qty"];
+const unitOf = (line: { rateType: "Qty" | "RFt" | "SqFt" | null; contents?: string | null }) =>
+  line.contents ? "Sets" : UNIT[line.rateType ?? "Qty"];
 /** What the rate is per, for a line charged by length or area; a rate per piece needs no note. */
 const RATE_PER = { RFt: "/ ft / day", SqFt: "/ sq ft / day" } as const;
 
@@ -36,6 +37,8 @@ export interface DocLine {
   variant: string | null;
   /** What the line is for, as the vendor wrote it; null when none. */
   remark?: string | null;
+  /** For a Mini Bundle's one row, what its sets hold; its quantity is then the number of sets. */
+  contents?: string | null;
   quantity: number;
   /** What `quantity` counts: pieces, running feet or square feet. Null is read as pieces. */
   rateType: "Qty" | "RFt" | "SqFt" | null;
@@ -717,18 +720,21 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                           <View style={{ flex: 1, paddingHorizontal: 6 }}>
                             <Text style={{ fontWeight: 600 }}>{l.name}</Text>
                             {l.variant ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.variant}</Text> : null}
+                            {l.contents ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>Includes: {l.contents}</Text> : null}
                             {l.remark ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.remark}</Text> : null}
                           </View>
                           <View style={{ width: 52, alignItems: "center" }}>
                             <Text style={s.cellCenter}>{l.quantity}</Text>
                             {/* Pieces are what QTY means; a length or an area says what it counts. */}
-                            {l.rateType && l.rateType !== "Qty" ? (
+                            {l.contents || (l.rateType && l.rateType !== "Qty") ? (
                               <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>{unitOf(l)}</Text>
                             ) : null}
                           </View>
                           <View style={{ width: 66, alignItems: "center" }}>
                             <Text style={s.cellCenter}>{number(l.rate)}</Text>
-                            {l.rateType && l.rateType !== "Qty" ? (
+                            {l.contents ? (
+                              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>/ set / day</Text>
+                            ) : l.rateType && l.rateType !== "Qty" ? (
                               <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>{RATE_PER[l.rateType]}</Text>
                             ) : null}
                           </View>
@@ -886,6 +892,14 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                 ))}
                 <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 4, paddingTop: 4 }}>
                   {doc.subtotal != null ? <Row s={s} label="SUB TOTAL" value={rupees(doc.subtotal)} bold /> : null}
+                  {/* The same discounts as page 1, so that this page adds up to its grand total too. */}
+                  {doc.bundleDiscounts.map((d, i) => (
+                    <Row key={`${d.label}-${i}`} s={s} label={d.label} value={`− ${rupees(d.amount)}`} />
+                  ))}
+                  {doc.discount > 0 ? <Row s={s} label={doc.discountLabel ?? "Discount"} value={`− ${rupees(doc.discount)}`} /> : null}
+                  {doc.taxable != null && (doc.discount > 0 || doc.bundleDiscounts.length > 0) ? (
+                    <Row s={s} label="Taxable Amount" value={rupees(doc.taxable)} />
+                  ) : null}
                   {doc.taxes.map((t) => (
                     <Row key={t.label} s={s} label={t.label} value={rupees(t.amount)} />
                   ))}

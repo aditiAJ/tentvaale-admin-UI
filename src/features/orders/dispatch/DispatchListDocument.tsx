@@ -22,6 +22,8 @@ export interface DispatchEntry {
   remark: string | null;
   /** "Haldi · 25 Oct 2026"; null when the quotation has no functions. */
   occasion: string | null;
+  /** "Part of Mandap (2 sets)" for an item of a Mini Bundle's sets; null otherwise. */
+  partOf: string | null;
   quantity: number;
   /** What the quantity counts when it is not pieces ("SQ FT", "RFT"); null for pieces. */
   unit?: string | null;
@@ -77,7 +79,11 @@ function byPlace(entries: DispatchEntry[]): { place: string; placed: boolean; en
 const PER_ROW = 3;
 const CARD_HEIGHT = 112;
 
-function styles(c: ReturnType<typeof make>["c"]) {
+/** The extra room a card takes to name a Mini Bundle, on every card of a list that has one. */
+const SET_SLOT = 28;
+
+function styles(c: ReturnType<typeof make>["c"], extra: number) {
+  const height = CARD_HEIGHT + extra;
   return StyleSheet.create({
     // One block per warehouse: a heavy bar with its number, name and totals, so the eye finds where one ends and the next begins.
     groupHead: { flexDirection: "row", alignItems: "center", backgroundColor: HEAD, borderBottomWidth: 2, borderBottomColor: HEAD_GOLD },
@@ -96,10 +102,10 @@ function styles(c: ReturnType<typeof make>["c"]) {
     placeText: { color: c.gold, fontWeight: 700, fontSize: 9.5 },
     placeCount: { color: c.muted, fontSize: 8 },
     row: { flexDirection: "row", gap: 8, marginBottom: 8 },
-    card: { flex: 1, height: CARD_HEIGHT, flexDirection: "row", borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 4, overflow: "hidden" },
+    card: { flex: 1, height, flexDirection: "row", borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 4, overflow: "hidden" },
     cardEmpty: { flex: 1 },
-    photo: { width: 70, height: CARD_HEIGHT, backgroundColor: "#ffffff", borderRightWidth: 1, borderRightColor: c.border, alignItems: "center", justifyContent: "center" },
-    photoImg: { width: 69, height: CARD_HEIGHT, objectFit: "contain" },
+    photo: { width: 70, height, backgroundColor: "#ffffff", borderRightWidth: 1, borderRightColor: c.border, alignItems: "center", justifyContent: "center" },
+    photoImg: { width: 69, height, objectFit: "contain" },
     info: { flex: 1, paddingVertical: 5, paddingHorizontal: 8, overflow: "hidden" },
     top: { height: 26, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 6 },
     name: { flex: 1, fontWeight: 700, fontSize: 9 },
@@ -110,6 +116,8 @@ function styles(c: ReturnType<typeof make>["c"]) {
     slotVariant: { height: 20, paddingTop: 4 },
     slotOccasion: { height: 12, paddingTop: 2 },
     slotRemark: { height: 24, paddingTop: 3 },
+    slotSet: { height: SET_SLOT, paddingTop: 2 },
+    setText: { color: c.gold, fontWeight: 700, fontSize: 7, lineHeight: 1.3 },
     slotNote: { height: 17, paddingTop: 3 },
     chip: { alignSelf: "flex-start", backgroundColor: c.soft, color: c.text, fontSize: 7.5, fontWeight: 600, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 },
     detail: { color: c.muted, fontSize: 7 },
@@ -120,7 +128,9 @@ function styles(c: ReturnType<typeof make>["c"]) {
 
 export function DispatchListDocument({ doc, theme }: { doc: DispatchDoc; theme: DocTheme }) {
   const { s, c } = make(theme);
-  const x = styles(c);
+  // The list is in shelf order, so a set's items may be apart: each card names its set, in room of its own.
+  const hasSets = doc.groups.some((g) => g.entries.some((e) => e.partOf));
+  const x = styles(c, hasSets ? SET_SLOT : 0);
   const co = doc.company;
   const meta = [
     { icon: "doc" as IconName, label: "ORDER NO.", value: doc.orderNumber },
@@ -154,6 +164,7 @@ export function DispatchListDocument({ doc, theme }: { doc: DispatchDoc; theme: 
           </View>
           <View style={x.slotVariant}>{e.variant ? <Text style={x.chip}>{e.variant}</Text> : null}</View>
           <View style={x.slotOccasion}>{e.occasion ? <Text style={x.detail}>{e.occasion}</Text> : null}</View>
+          {hasSets ? <View style={x.slotSet}>{e.partOf ? <Text style={x.setText}>{e.partOf}</Text> : null}</View> : null}
           <View style={x.slotRemark}>{e.remark ? <Text style={x.remark}>{e.remark}</Text> : null}</View>
           <View style={x.slotNote}>{e.location === null ? <Text style={x.noPlace}>{e.note ?? "Location not set"}</Text> : null}</View>
         </View>

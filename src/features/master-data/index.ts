@@ -65,6 +65,7 @@ export { CategoriesPage } from "./components/CategoriesPage";
 export { ArchivePanel } from "./components/ArchivePanel";
 export { CustomersPage } from "./components/CustomersPage";
 export { BundlesPage } from "./components/BundlesPage";
+export { MiniBundlesPage } from "./components/MiniBundlesPage";
 export { FeaturedCollectionsPage } from "./components/FeaturedCollectionsPage";
 export { WarehousesPage } from "./components/WarehousesPage";
 export { TrucksPage } from "./components/TrucksPage";

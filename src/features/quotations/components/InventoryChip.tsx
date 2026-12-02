@@ -1,6 +1,7 @@
 "use client";
 
 import type { DateStockResult } from "@/features/inventory";
+import { setStockStatus } from "@/features/quotations/setRows";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -131,6 +132,50 @@ export function InventoryChip({ stock }: { stock: LineStock }) {
     default:
       return <Badge>Add event date</Badge>;
   }
+}
+
+/**
+ * A Mini Bundle set's stock: the status of its worst item, with each short item named under it. Every item is checked as
+ * a line of the quotation, so a set and a separate line of the same product share what is free.
+ */
+export function SetStockBadge({ parts }: { parts: { name: string; stock: LineStock }[] }) {
+  if (parts.length === 0) return null;
+  if (parts.some((part) => part.stock.needsDate)) return <Badge>Add event date</Badge>;
+  if (parts.some((part) => !part.stock.result)) {
+    const failed = parts.some((part) => part.stock.failed);
+    return <span className="text-xs text-muted-foreground">{failed ? "Could not check" : "Checking…"}</span>;
+  }
+  const { status, short } = setStockStatus(
+    parts.map(({ name, stock }) => ({
+      name,
+      status: stock.result!.status,
+      needed: stock.result!.needed,
+      free: stock.result!.free,
+    })),
+  );
+  const dim = parts.some((part) => part.stock.pending) ? "opacity-60" : undefined;
+  if (status === "AVAILABLE") {
+    return (
+      <Badge variant="success" className={dim}>
+        Set available
+      </Badge>
+    );
+  }
+  if (status === "NO_DATE") return <Badge>Add event date</Badge>;
+  return (
+    <div
+      className={cn("w-full min-w-44 space-y-1 rounded-lg border px-3 py-2 text-xs", TONES[status === "PARTIAL" ? "warning" : "destructive"], dim)}
+    >
+      <p className="text-sm font-semibold">{status === "PARTIAL" ? "Set short" : "Set not available"}</p>
+      <ul className="space-y-0.5 text-foreground">
+        {short.map((item) => (
+          <li key={item.name}>
+            {item.name}: {item.free > 0 ? `${item.missing} short, ${item.free} free` : "none free"}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** One line under the lines when any are short: how many, and for which date (already formatted). Nothing when all is well. */

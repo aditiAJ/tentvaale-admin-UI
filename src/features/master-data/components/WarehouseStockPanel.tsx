@@ -5,7 +5,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, MapPin, Package, Pencil, Plus, Search, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeftRight, Check, Loader2, MapPin, Package, Pencil, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   addProductToWarehouse,
@@ -20,7 +21,7 @@ import { positiveIntegerField } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
@@ -78,6 +79,9 @@ export function WarehouseStockPanel({
   onPlace?: (entry: WarehouseProductView) => void;
 }) {
   const canWrite = useCan("WAREHOUSE_STOCK");
+  const canTransfer = useCan("STOCK_TRANSFER");
+  /** The actions column: changing the number and placing need WAREHOUSE_STOCK; "Transfer" needs STOCK_TRANSFER. */
+  const showActions = canWrite || canTransfer;
   const queryClient = useQueryClient();
   const stockKey = masterDataKeys.warehouseProducts(warehouse.id);
   const [search, setSearch] = useState("");
@@ -249,7 +253,7 @@ export function WarehouseStockPanel({
           {entry.placed === undefined ? null : <UnitTag unit={unit} />}
         </TD>
         <TD className="tabular text-right">{entry.placed === undefined ? "–" : unplacedCell(unplaced, entry.quantity)}</TD>
-        {canWrite ? (
+        {showActions ? (
           <TD>
             <div className="flex justify-end gap-1">
               {editing ? (
@@ -263,7 +267,18 @@ export function WarehouseStockPanel({
                 </>
               ) : (
                 <>
-                  {onPlace && warehouse.active !== false && unplaced > 0 ? (
+                  {canTransfer && warehouse.active !== false && entry.quantity > 0 ? (
+                    <Link
+                      href={`/inventory/stock-transfers/new?from=${warehouse.id}&productId=${entry.productId}${entry.variantId ? `&variantId=${entry.variantId}` : ""}`}
+                      className={buttonVariants({ variant: "ghost", size: "sm" })}
+                      aria-label={`Transfer ${entry.productName}${variant ? ` ${variant}` : ""} to another warehouse`}
+                      title="Move some of this to another warehouse"
+                    >
+                      <ArrowLeftRight />
+                      <span className="hidden md:inline">Transfer</span>
+                    </Link>
+                  ) : null}
+                  {canWrite && onPlace && warehouse.active !== false && unplaced > 0 ? (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -275,18 +290,20 @@ export function WarehouseStockPanel({
                       <span className="hidden md:inline">Place</span>
                     </Button>
                   ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Change quantity in stock of ${entry.productName}${variant ? ` ${variant}` : ""}`}
-                    title="Change how many are in stock"
-                    onClick={() => {
-                      setEditingKey(key);
-                      setEditQuantity(String(entry.quantity));
-                    }}
-                  >
-                    <Pencil />
-                  </Button>
+                  {canWrite ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Change quantity in stock of ${entry.productName}${variant ? ` ${variant}` : ""}`}
+                      title="Change how many are in stock"
+                      onClick={() => {
+                        setEditingKey(key);
+                        setEditQuantity(String(entry.quantity));
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                  ) : null}
                 </>
               )}
             </div>
@@ -434,11 +451,11 @@ export function WarehouseStockPanel({
                 <TH className="text-right" title="Units this warehouse owns">In stock</TH>
                 <TH className="hidden text-right sm:table-cell" title="Units given a location in the Layout">Placed</TH>
                 <TH className="text-right" title="In stock minus Placed">Not placed yet</TH>
-                {canWrite ? <TH className="w-28 text-right"><span className="sr-only">Actions</span></TH> : null}
+                {showActions ? <TH className="w-28 text-right"><span className="sr-only">Actions</span></TH> : null}
               </tr>
             </THead>
             <TBody>
-              {holdings.isPending ? <TableSkeleton rows={4} columns={canWrite ? 5 : 4} /> : null}
+              {holdings.isPending ? <TableSkeleton rows={4} columns={showActions ? 5 : 4} /> : null}
               {groups.map((lines) => {
                 const grouped = lines.length > 1;
                 const first = lines[0];
@@ -456,7 +473,7 @@ export function WarehouseStockPanel({
                           {formatCount(sum((line) => Math.min(line.placed ?? 0, line.quantity)))}
                         </TD>
                         <TD className="tabular text-right">{unplacedCell(sum(unplacedOf), sum((line) => line.quantity))}</TD>
-                        {canWrite ? <TD /> : null}
+                        {showActions ? <TD /> : null}
                       </TR>
                     ) : null}
                     {lines.map((entry) => renderLine(entry, grouped))}

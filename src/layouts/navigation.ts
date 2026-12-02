@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   BarChart3,
   Bell,
   Boxes,
@@ -170,6 +171,13 @@ export const NAVIGATION: NavSection[] = [
         label: "Stock movement",
         href: "/inventory/stock-movements",
         icon: Boxes,
+        permission: "STOCK_VIEW",
+        status: "ready",
+      },
+      {
+        label: "Stock transfers",
+        href: "/inventory/stock-transfers",
+        icon: ArrowLeftRight,
         permission: "STOCK_VIEW",
         status: "ready",
       },

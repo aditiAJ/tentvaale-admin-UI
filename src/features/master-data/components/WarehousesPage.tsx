@@ -35,19 +35,22 @@ const TABS = [
  * its stock on the right, with the form to add more. On a phone the tabs become a row above.
  * A product added to a warehouse appears in that warehouse's tab straight away.
  */
-export function WarehousesPage() {
+type WarehouseTab = "stock" | "layout" | "placement";
+
+/** `initialId` and `initialTab` come from `?id=&tab=`, so another screen (a stock transfer) can open one warehouse on one tab. */
+export function WarehousesPage({ initialId = null, initialTab = "stock" }: { initialId?: string | null; initialTab?: WarehouseTab } = {}) {
   const canAdd = useCan("WAREHOUSE_ADD");
   const canEdit = useCan("WAREHOUSE_EDIT");
   const canDelete = useCan("WAREHOUSE_DELETE");
   const canUpdateStock = useCan("WAREHOUSE_STOCK");
   const queryClient = useQueryClient();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialId);
   const [editing, setEditing] = useState<WarehouseView | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<WarehouseView | null>(null);
   // Which warehouse's add form is open; switching tabs closes it.
   const [addingFor, setAddingFor] = useState<string | null>(null);
-  const [tab, setTab] = useState<"stock" | "layout" | "placement">("stock");
+  const [tab, setTab] = useState<WarehouseTab>(initialTab);
 
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: masterDataKeys.warehouses,

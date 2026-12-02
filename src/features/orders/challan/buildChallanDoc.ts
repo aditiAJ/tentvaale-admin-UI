@@ -39,12 +39,14 @@ export async function buildChallanDoc(
           quantity: line.loadedQuantity ?? line.quantity,
           unit: product ? unitFor(rateOf.get(product)) : null,
           image: product ? pictureFor(product, line.variantId != null ? String(line.variantId) : null, null) : null,
+          // A truck's challan lists what that vehicle carries, item by item, not grouped into sets.
+          set: null,
           pickup: line.warehouseName,
         };
       })
     : sources.map((s) => {
         const [name, variant] = splitName(s.name);
-        return { name, variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image };
+        return { name, variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image, set: s.set };
       });
   const warehouses = challan ? await listWarehouses().catch(() => []) : [];
 

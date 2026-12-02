@@ -7,9 +7,11 @@ import { discountLabel } from "@/features/quotations/discount";
 import { MediaThumb, useLineMedia } from "@/features/master-data";
 import { quantityLabel } from "@/features/master-data/storefront";
 import { formatMoney, type Money } from "@/lib/money";
-import { InventoryChip, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
+import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
 import { useDateStock } from "@/features/quotations/useDateStock";
 import { Badge } from "@/components/ui/badge";
+import { Fragment } from "react";
+import { SetHeadingRow } from "@/features/quotations/components/SetHeadingRow";
 import { Card } from "@/components/ui/card";
 import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
@@ -289,8 +291,35 @@ function LineRows({
         <TBody>
           {lines.map((line, index) => {
             const { name, variant } = splitVariant(line.productName);
+            const set = line.miniBundle;
+            const startsSet = set && lines[index - 1]?.bundleGroupId !== line.bundleGroupId;
             return (
-              <TR key={line.id}>
+              <Fragment key={line.id}>
+              {startsSet ? (
+                <SetHeadingRow
+                  name={line.bundleName ?? "Mini Bundle"}
+                  sets={set.sets}
+                  days={line.rentalDays}
+                  discountPercent={line.bundleDiscountPercent}
+                  lineTotals={lines.filter((l) => l.bundleGroupId === line.bundleGroupId).map((l) => Number(l.lineTotal.amount))}
+                  before={1}
+                  between={4}
+                  after={stocks ? 1 : 0}
+                  stock={
+                    stocks ? (
+                      <SetStockBadge
+                        parts={lines
+                          .filter((l) => l.bundleGroupId === line.bundleGroupId)
+                          .flatMap((l) => {
+                            const found = stocks.get(l.id);
+                            return found ? [{ name: l.productName, stock: found }] : [];
+                          })}
+                      />
+                    ) : null
+                  }
+                />
+              ) : null}
+              <TR>
                 <TD className="tabular text-muted-foreground">{before + index + 1}</TD>
                 <TD>
                   <div className="flex items-center gap-2.5">
@@ -319,6 +348,7 @@ function LineRows({
                   </TD>
                 ) : null}
               </TR>
+              </Fragment>
             );
           })}
         </TBody>
