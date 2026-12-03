@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowUpRight, Boxes, Plus, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Boxes, FileText, Plus, X } from "lucide-react";
 import { inventoryKeys, listStockMovements } from "@/features/inventory/api";
 import {
   DIRECTION_MEANING,
@@ -25,8 +25,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { useProductUnits } from "@/features/master-data/units";
+import { ProductPicture } from "@/features/master-data/components/BundleProductLibrary";
 
 const COLUMNS = 6;
+/** Goods shown before the rest fold under "more". */
+const SHOWN = 2;
+const LINK = "font-mono text-xs font-medium text-primary underline-offset-2 hover:underline";
 const LIMITS = [50, 100, 200] as const;
 const DAY = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
 
@@ -44,6 +48,25 @@ function useSettled(value: string, delayMs = 300): string {
     return () => clearTimeout(timer);
   }, [value, delayMs]);
   return settled;
+}
+
+/** The goods past the first few. The button stays below the list, so "Show less" is at its end. */
+function MoreGoods({ count, children }: { count: number; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (count === 0) return null;
+  return (
+    <>
+      {open ? <ul className="divide-y divide-border/60 border-t border-border/60">{children}</ul> : null}
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="cursor-pointer py-1 text-xs font-medium text-primary hover:underline"
+      >
+        {open ? "Show less" : `Show ${count} more`}
+      </button>
+    </>
+  );
 }
 
 /**
@@ -92,20 +115,11 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
     queryKey: masterDataKeys.products,
     queryFn: ({ signal }) => listProducts(signal),
   });
-  const productNames = useMemo(
-    () => new Map((products.data ?? []).map((product) => [product.id, product.name])),
+  const productById = useMemo(
+    () => new Map((products.data ?? []).map((product) => [product.id, product])),
     [products.data],
   );
   const { unitOf } = useProductUnits();
-  const variantNames = useMemo(
-    () =>
-      new Map(
-        (products.data ?? []).flatMap((product) =>
-          product.variants.map((variant) => [variant.id, variant.name] as const),
-        ),
-      ),
-    [products.data],
-  );
 
   const warehouses = useQuery({
     queryKey: masterDataKeys.warehouses,
@@ -117,14 +131,46 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
       ? (warehouses.data?.find((warehouse) => warehouse.id === warehouseId)?.name ?? warehouseId)
       : "—";
 
-  const goods = (movement: StockMovementRow) =>
-    movement.lines
-      .map((line) => {
-        const product = productNames.get(line.productId) ?? line.productId;
-        const variant = line.variantId ? (variantNames.get(line.variantId) ?? line.variantId) : null;
-        return `${product}${variant ? ` (${variant})` : ""} × ${line.quantity}${unitOf(line.productId) ? ` ${unitOf(line.productId)}` : ""}`;
-      })
-      .join(", ");
+  const goodLine = (line: StockMovementRow["lines"][number], index: number) => {
+    const product = productById.get(line.productId);
+    // A product's only variant ("Standard") says nothing; name it only when there is a choice.
+    const variant =
+      line.variantId && (product?.variants.length ?? 2) > 1
+        ? (product?.variants.find((v) => v.id === line.variantId)?.name ?? line.variantId)
+        : null;
+    return (
+      <li key={index} className="flex items-center gap-2 py-1">
+        <ProductPicture product={product} variantId={line.variantId ?? undefined} className="size-7 shrink-0 rounded" />
+        <span className="min-w-0 flex-1 truncate" title={`${product?.name ?? line.productId}${variant ? ` (${variant})` : ""}`}>
+          {product?.name ?? line.productId}
+          {variant ? <span className="text-muted-foreground"> · {variant}</span> : null}
+          {line.notReturned ? (
+            <span className="block truncate text-xs text-destructive">
+              {line.notReturned} not back · {line.notReturnedReason}
+            </span>
+          ) : null}
+        </span>
+        <span className="tabular shrink-0 font-medium">
+          × {line.quantity}
+          {unitOf(line.productId) ? <span className="font-normal text-muted-foreground"> {unitOf(line.productId)}</span> : null}
+        </span>
+      </li>
+    );
+  };
+
+  const goods = (movement: StockMovementRow) => {
+    const pieces = movement.lines.reduce((sum, line) => sum + line.quantity, 0);
+    const rest = movement.lines.slice(SHOWN);
+    return (
+      <div className="min-w-64">
+        <p className="text-xs text-muted-foreground">
+          {movement.lines.length} product{movement.lines.length === 1 ? "" : "s"} · {pieces} piece{pieces === 1 ? "" : "s"}
+        </p>
+        <ul className="divide-y divide-border/60">{movement.lines.slice(0, SHOWN).map(goodLine)}</ul>
+        <MoreGoods count={rest.length}>{rest.map((line, i) => goodLine(line, SHOWN + i))}</MoreGoods>
+      </div>
+    );
+  };
 
   // The order a link from the order screen narrowed the list to, named by its number once known.
   const narrowedTo = orderId
@@ -234,11 +280,23 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
                   <TD className="tabular whitespace-nowrap text-muted-foreground">
                     {formatDay(movement.movedOn)}
                   </TD>
-                  <TD className="font-mono text-xs">{movement.movementNumber}</TD>
+                  <TD className="whitespace-nowrap">
+                    <span className="block font-mono text-xs">{movement.movementNumber}</span>
+                    {movement.challanId ? (
+                      <Link
+                        href={`/orders/challan?id=${movement.orderId}&challan=${movement.challanId}`}
+                        className={`${LINK} mt-1 inline-flex items-center gap-1`}
+                        title="Open the delivery challan"
+                      >
+                        <FileText className="size-3.5" />
+                        {movement.challanNumber ?? "Challan"}
+                      </Link>
+                    ) : null}
+                  </TD>
                   <TD>
                     <Link
                       href={`/orders?id=${movement.orderId}`}
-                      className="font-mono text-xs hover:underline"
+                      className={LINK}
                       aria-label={`Open order ${movement.orderNumber ?? movement.orderId}`}
                     >
                       {movement.orderNumber ?? movement.orderId}
@@ -254,9 +312,10 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
                     </Badge>
                   </TD>
                   <TD className="whitespace-nowrap">{warehouseName(movement.warehouseId)}</TD>
-                  <TD className="max-w-80">
-                    <span>{goods(movement)}</span>
-                    {movement.remarks ? (
+                  <TD className="max-w-md">
+                    {goods(movement)}
+                    {/* A challan's own "Loaded on delivery challan …" remark repeats the link beside it. */}
+                    {movement.remarks && !movement.challanId ? (
                       <span className="mt-0.5 block text-xs text-muted-foreground">
                         Remarks: {movement.remarks}
                       </span>

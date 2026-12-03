@@ -11,6 +11,7 @@ import type {
   DateStockRequest,
   DateStockResult,
   RecordStockMovementRequest,
+  ReturnLineRequest,
   StockMovementFilters,
   StockMovementRow,
   StockMovementView,
@@ -58,6 +59,30 @@ export function recordStockMovement(
 ): Promise<StockMovementView> {
   if (IS_MOCK) return mockRecordStockMovement(request);
   return backend.recordStockMovement(request);
+}
+
+/** What came back for an order, from every warehouse at once. Mock mode has no not-back split. */
+export async function recordReturn(
+  orderId: string,
+  request: { movedOn?: string; remarks?: string; lines: ReturnLineRequest[] },
+): Promise<StockMovementView[]> {
+  if (!IS_MOCK) return backend.recordReturn(orderId, request);
+  const byWarehouse = new Map<string, ReturnLineRequest[]>();
+  for (const line of request.lines) byWarehouse.set(line.warehouseId, [...(byWarehouse.get(line.warehouseId) ?? []), line]);
+  const recorded: StockMovementView[] = [];
+  for (const [warehouseId, lines] of byWarehouse) {
+    recorded.push(
+      await mockRecordStockMovement({
+        orderId,
+        direction: "INWARD",
+        movedOn: request.movedOn,
+        warehouseId,
+        remarks: request.remarks,
+        lines: lines.map((line) => ({ productId: line.productId, variantId: line.variantId, quantity: line.quantity })),
+      }),
+    );
+  }
+  return recorded;
 }
 
 /**

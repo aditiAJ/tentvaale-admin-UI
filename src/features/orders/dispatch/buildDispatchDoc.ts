@@ -30,7 +30,7 @@ export interface Source {
 }
 
 const UNIT_OF = { SqFt: "SQ FT", SQFT: "SQ FT", RFt: "RFT", RFT: "RFT" } as const;
-const unitFor = (rateType: string | null | undefined) => UNIT_OF[rateType as keyof typeof UNIT_OF] ?? null;
+export const unitFor = (rateType: string | null | undefined) => UNIT_OF[rateType as keyof typeof UNIT_OF] ?? null;
 
 export function sourcesOf(
   order: OrderView,
@@ -98,7 +98,7 @@ export async function buildDispatchDoc(
     for (const source of line?.sources ?? []) {
       let group = warehouses.get(source.warehouseId);
       if (!group) {
-        group = { kind: "warehouse", title: source.warehouseName, subtitle: null, entries: [] };
+        group = { kind: "warehouse", warehouseId: source.warehouseId, title: source.warehouseName, subtitle: null, entries: [] };
         warehouses.set(source.warehouseId, group);
       }
       for (const place of source.locations) {

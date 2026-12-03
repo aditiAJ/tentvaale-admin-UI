@@ -32,6 +32,8 @@ import { inventoryKeys, listStockMovementsByOrder } from "@/features/inventory/a
 import type { MovementDirection } from "@/features/inventory/types";
 import { orderFulfilment, type OrderFulfilment } from "@/features/inventory/fulfilment";
 import { RecordMovementDialog } from "@/features/inventory/components/RecordMovementDialog";
+import { DispatchWorkspace } from "@/features/orders/challans/DispatchWorkspace";
+import { liveChallans, useChallanBoard } from "@/features/orders/challans/api";
 import { depositKeys, getDepositByOrder } from "@/features/deposits/api";
 import { ALLOWED_NEXT, type DepositLedgerView } from "@/features/deposits/types";
 import {
@@ -166,6 +168,23 @@ function OrderWorkspace({ order }: { order: OrderView }) {
     retry: false,
   });
 
+  // Trucks loaded through challans: dispatching by hand beside them is allowed, with a warning.
+  const challanBoard = useChallanBoard(order.id, order.status !== "CANCELLED");
+  // The order page shows either the order, or its dispatch lists and vehicles.
+  const [view, setView] = useState<"order" | "dispatch">("order");
+  const truckCount = liveChallans(challanBoard.data).length;
+  const showTrucks = challanBoard.isSuccess && (order.status === "CONFIRMED" || order.status === "DISPATCHED" || truckCount > 0);
+  const startMove = (direction: MovementDirection) => {
+    if (
+      direction === "OUTWARD" &&
+      liveChallans(challanBoard.data).length > 0 &&
+      !window.confirm("This order is dispatched with truck challans. Goods dispatched here are not on any challan. Continue?")
+    ) {
+      return;
+    }
+    setMoving(direction);
+  };
+
   const fulfilment = useMemo(
     () => (movements.data ? orderFulfilment(order, movements.data) : null),
     [order, movements.data],
@@ -248,7 +267,7 @@ function OrderWorkspace({ order }: { order: OrderView }) {
               writeStock: canWriteStock,
               writeDeposit: canWriteDeposit,
             }}
-            onMove={setMoving}
+            onMove={startMove}
             onAct={setActing}
             onSettle={setSettling}
           />
@@ -308,12 +327,46 @@ function OrderWorkspace({ order }: { order: OrderView }) {
         </CardContent>
       </Card>
 
+      {showTrucks ? (
+        <div role="tablist" aria-label="Order view" className="grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 sm:inline-grid sm:w-auto">
+          {(
+            [
+              ["order", "Order details", ClipboardList, null],
+              ["dispatch", "Dispatch & trucks", Truck, truckCount || null],
+            ] as const
+          ).map(([key, label, Icon, count]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={view === key}
+              onClick={() => setView(key)}
+              className={cn(
+                "flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors sm:px-4",
+                view === key ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon className="size-4" />
+              {label}
+              {count ? (
+                <span className={cn("tabular rounded-full px-1.5 text-xs", view === key ? "bg-primary-foreground/20" : "bg-muted")}>{count}</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {showTrucks && view === "dispatch" ? (
+        <DispatchWorkspace order={order} venue={details.data?.venue?.text ?? null} />
+      ) : (
+        <>
       {details.data && (details.data.venue || (canEditVenue && quotation.data)) ? (
         <Card className="space-y-3 p-5">
           <h3 className="text-sm font-semibold">Event</h3>
           <VenueRow venue={details.data.venue} onEdit={canEditVenue && quotation.data ? () => setEditingVenue(true) : undefined} />
         </Card>
       ) : null}
+
       {editingVenue && quotation.data ? <VenueDialog quotation={quotation.data} onClose={() => setEditingVenue(false)} /> : null}
       {editingDate && quotation.data ? <EventDateDialog quotation={quotation.data} onClose={() => setEditingDate(false)} /> : null}
 
@@ -389,6 +442,8 @@ function OrderWorkspace({ order }: { order: OrderView }) {
         </div>
         <OrderLines order={order} fulfilment={fulfilment} functions={functionsOf(order, details.data?.lines)} media={productMedia} />
       </section>
+        </>
+      )}
 
       {moving ? (
         <RecordMovementDialog

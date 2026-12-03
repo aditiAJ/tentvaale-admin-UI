@@ -10,8 +10,10 @@ import { toast } from "sonner";
 import {
   inventoryKeys,
   listStockMovementsByOrder,
+  recordReturn,
   recordStockMovement,
 } from "@/features/inventory/api";
+import { ReturnGoodsFields } from "@/features/inventory/components/ReturnGoodsFields";
 import { MOVEMENT_DIRECTIONS, DIRECTION_MEANING } from "@/features/inventory/types";
 import type { MovementDirection, RecordStockMovementRequest } from "@/features/inventory/types";
 import {
@@ -98,17 +100,33 @@ export function RecordMovementDialog({
     retry: false,
   });
 
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.movementsByOrder(orderId) });
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.movementLists });
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.availability });
+    queryClient.invalidateQueries({ queryKey: orderKeys.byId(orderId) });
+    queryClient.invalidateQueries({ queryKey: masterDataKeys.warehouses });
+    queryClient.invalidateQueries({ queryKey: masterDataKeys.products });
+  };
+
+  const returning = useMutation({
+    mutationFn: (request: Parameters<typeof recordReturn>[1]) => recordReturn(orderId, request),
+    onSuccess: (recorded) => {
+      refresh();
+      toast.success(`${recorded.map((m) => m.movementNumber).join(", ")} recorded`, {
+        description: "Returned to the warehouse",
+      });
+      onClose();
+    },
+    onError: (error) => {
+      setFormError(error instanceof ApiError ? error.message : "Could not record the return.");
+    },
+  });
+
   const mutation = useMutation({
     mutationFn: recordStockMovement,
     onSuccess: (movement) => {
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.movementsByOrder(orderId) });
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.movementLists });
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.availability });
-      // The movement moved the order along, and changed warehouse counts and
-      // with them every variant's stock.
-      queryClient.invalidateQueries({ queryKey: orderKeys.byId(orderId) });
-      queryClient.invalidateQueries({ queryKey: masterDataKeys.warehouses });
-      queryClient.invalidateQueries({ queryKey: masterDataKeys.products });
+      refresh();
       toast.success(`${movement.movementNumber} recorded`, {
         description:
           movement.direction === "OUTWARD" ? "Dispatched to the customer" : "Returned to the warehouse",
@@ -135,22 +153,29 @@ export function RecordMovementDialog({
   );
   const directions = order.data && fulfilment ? allowedDirections(order.data, fulfilment) : [];
   const canRecord = Boolean(fulfilment) && directions.length > 0;
+  const [picked, setPicked] = useState<MovementDirection | undefined>(initialDirection);
+  const mode = picked && directions.includes(picked) ? picked : directions[0];
+  const pending = mutation.isPending || returning.isPending;
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title="Record movement"
-      description="One dispatch or return, against this whole order."
+      title={mode === "INWARD" ? "Record return" : mode === "OUTWARD" ? "Record dispatch" : "Record movement"}
+      description={
+        mode === "INWARD"
+          ? "What came back from the customer, against this whole order."
+          : "One dispatch, against this whole order."
+      }
       className="max-w-3xl"
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
+          <Button variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button form={FORM_ID} type="submit" disabled={!canRecord || mutation.isPending}>
-            {mutation.isPending ? <Loader2 className="animate-spin" /> : null}
-            Record movement
+          <Button form={FORM_ID} type="submit" disabled={!canRecord || pending}>
+            {pending ? <Loader2 className="animate-spin" /> : null}
+            {mode === "INWARD" ? "Record return" : "Record dispatch"}
           </Button>
         </>
       }
@@ -172,12 +197,45 @@ export function RecordMovementDialog({
           />
         ) : null}
 
-        {order.data && fulfilment && directions.length > 0 ? (
+        {directions.length > 1 ? (
+          <div role="tablist" aria-label="Dispatch or return" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+            {directions.map((d) => (
+              <button
+                key={d}
+                type="button"
+                role="tab"
+                aria-selected={mode === d}
+                onClick={() => {
+                  setFormError(null);
+                  setPicked(d);
+                }}
+                className={`rounded-md px-3 py-1.5 text-sm ${mode === d ? "bg-card font-medium shadow-sm" : "text-muted-foreground"}`}
+              >
+                {d === "OUTWARD" ? "Dispatch" : "Return"}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {order.data && fulfilment && mode === "INWARD" ? (
+          <ReturnGoodsFields
+            formId={FORM_ID}
+            order={order.data}
+            fulfilment={fulfilment}
+            disabled={pending}
+            onSubmit={(request) => {
+              setFormError(null);
+              returning.mutate(request);
+            }}
+          />
+        ) : null}
+
+        {order.data && fulfilment && mode === "OUTWARD" ? (
           <MovementFields
             order={order.data}
             fulfilment={fulfilment}
-            directions={directions}
-            initialDirection={initialDirection}
+            directions={["OUTWARD"]}
+            initialDirection="OUTWARD"
             disabled={mutation.isPending}
             onSubmit={(values) => {
               setFormError(null);
@@ -374,7 +432,7 @@ function MovementFields({
       </p>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Direction" required error={errors.direction?.message}>
+        <Field label="Direction" required error={errors.direction?.message} className={directions.length > 1 ? "" : "hidden"}>
           {(props) => (
             <Select
               {...props}

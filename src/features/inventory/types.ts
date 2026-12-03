@@ -17,6 +17,19 @@ export interface MovedLineView {
   productId: string;
   variantId: string | null;
   quantity: number;
+  /** On a return: how many of `quantity` did not come back, and why. */
+  notReturned?: number;
+  notReturnedReason?: string | null;
+}
+
+/** One line of a return. `quantity` is every piece settled, `notReturned` of them did not come back. */
+export interface ReturnLineRequest {
+  warehouseId: string;
+  productId: string;
+  variantId: string | null;
+  quantity: number;
+  notReturned: number;
+  reason?: string;
 }
 
 /**
@@ -44,6 +57,9 @@ export interface StockMovementView {
  */
 export interface StockMovementRow extends StockMovementView {
   orderNumber?: string | null;
+  /** The delivery challan whose loading recorded it; null for a movement recorded by hand. */
+  challanId?: string | null;
+  challanNumber?: string | null;
 }
 
 /** What the list can be narrowed by. `q` matches the movement number or the order number. */
