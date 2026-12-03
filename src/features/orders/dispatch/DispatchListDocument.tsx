@@ -37,6 +37,8 @@ export interface DispatchEntry {
 
 export interface DispatchGroup {
   kind: "warehouse" | "unassigned" | "other";
+  /** Set on a warehouse's group, so its list can be printed alone. */
+  warehouseId?: number;
   title: string;
   subtitle: string | null;
   entries: DispatchEntry[];
@@ -138,7 +140,8 @@ export function DispatchListDocument({ doc, theme }: { doc: DispatchDoc; theme: 
     { icon: "pin" as IconName, label: "VENUE", value: doc.venue ?? "To be confirmed" },
     { icon: "user" as IconName, label: "CUSTOMER", value: doc.customerName },
   ];
-  const subtitle = doc.quotationNumber ? `Order ${doc.orderNumber} · from ${doc.quotationNumber}` : `Order ${doc.orderNumber}`;
+  const only = doc.groups.length === 1 && doc.groups[0].kind === "warehouse" ? ` · ${doc.groups[0].title}` : "";
+  const subtitle = (doc.quotationNumber ? `Order ${doc.orderNumber} · from ${doc.quotationNumber}` : `Order ${doc.orderNumber}`) + only;
   const totalUnits = doc.groups.reduce((sum, g) => sum + countUnits(g.entries), 0);
   const many = doc.groups.length > 1;
 

@@ -98,7 +98,7 @@ export async function buildDispatchDoc(
     for (const source of line?.sources ?? []) {
       let group = warehouses.get(source.warehouseId);
       if (!group) {
-        group = { kind: "warehouse", title: source.warehouseName, subtitle: null, entries: [] };
+        group = { kind: "warehouse", warehouseId: source.warehouseId, title: source.warehouseName, subtitle: null, entries: [] };
         warehouses.set(source.warehouseId, group);
       }
       for (const place of source.locations) {

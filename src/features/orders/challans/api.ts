@@ -25,6 +25,8 @@ export interface ChallanItem {
   ordered: number;
   dispatched: number;
   onChallans: number;
+  /** Pieces set aside as not deliverable; not counted in `left`. */
+  notDeliverable: number;
   left: number;
 }
 
@@ -33,7 +35,21 @@ export interface ChallanOneTimeItem {
   name: string;
   ordered: number;
   onChallans: number;
+  notDeliverable: number;
   left: number;
+}
+
+/** Pieces set aside as not deliverable, with the remark why. */
+export interface NotDeliverableMark {
+  id: string;
+  productId: number | null;
+  variantId: number | null;
+  orderLineId: string | null;
+  itemName: string;
+  quantity: number;
+  remark: string;
+  createdBy: string | null;
+  createdAt: string;
 }
 
 /** What one warehouse can still give this order of one product: `free` = available less this order's open challans. */
@@ -100,6 +116,7 @@ export interface ChallanBoard {
   oneTimeItems: ChallanOneTimeItem[];
   stock: ChallanStockRow[];
   challans: Challan[];
+  notDeliverable: NotDeliverableMark[];
 }
 
 export interface ChallanRequest {
@@ -147,6 +164,18 @@ export function cancelChallan(challanId: string, reason: string): Promise<Challa
 
 export function acceptChallan(challanId: string, request: AcceptRequest): Promise<Challan> {
   return apiFetch<Challan>(`${BASE}/challans/${challanId}/accept`, { method: "POST", body: request });
+}
+
+/** A product as the board lists it (`productId`, `variantId`), or a one-time item (`orderLineId`). */
+export function markNotDeliverable(
+  orderId: string,
+  request: { productId?: number; variantId?: number | null; orderLineId?: string; quantity: number; remark: string },
+): Promise<NotDeliverableMark> {
+  return apiFetch<NotDeliverableMark>(`${BASE}/orders/${orderId}/not-deliverable`, { method: "POST", body: request });
+}
+
+export function removeNotDeliverable(markId: string): Promise<void> {
+  return apiFetch<void>(`${BASE}/not-deliverable/${markId}`, { method: "DELETE" });
 }
 
 /** The order's challans. Not in the demo data, which has no warehouses to load from. */

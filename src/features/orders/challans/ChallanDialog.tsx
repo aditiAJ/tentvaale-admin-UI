@@ -28,7 +28,7 @@ import {
   type TransportMode,
 } from "./api";
 
-const rowKey = (row: { warehouseId: number; productId: number; variantId: number | null }) =>
+export const rowKey = (row: { warehouseId: number; productId: number; variantId: number | null }) =>
   `${row.warehouseId}:${row.productId}:${row.variantId ?? ""}`;
 const count = (text: string | undefined) => (text && /^\d+$/.test(text.trim()) ? Number(text) : 0);
 
@@ -41,16 +41,24 @@ export function ChallanDialog({
   board,
   existing,
   focusWarehouseId,
+  chosen,
   venue,
   onClose,
+  onSaved,
+  inline = false,
 }: {
   board: ChallanBoard;
   existing?: Challan;
   /** The warehouse whose "Add a vehicle from here" opened this: listed first and open. */
   focusWarehouseId?: number;
+  /** Items already ticked on the dispatch list (same keys as the quantities here): then only the vehicle is asked. */
+  chosen?: Record<string, string>;
   /** The event venue, where a new vehicle goes unless changed. */
   venue: string | null;
   onClose: () => void;
+  onSaved?: () => void;
+  /** Drawn in the page as a step of the dispatch flow, not as a pop-up. Cancel then reads Back. */
+  inline?: boolean;
 }) {
   const queryClient = useQueryClient();
   const canAddTruck = useCan("TRUCK_ADD");
@@ -88,7 +96,8 @@ export function ChallanDialog({
     }
     return quantities;
   }, [existing]);
-  const [qty, setQty] = useState<Record<string, string>>(mine);
+  const [qty, setQty] = useState<Record<string, string>>(chosen ?? mine);
+  const vehicleOnly = chosen !== undefined;
   const mineOf = (key: string) => count(mine[key]);
 
   const trucks = useQuery({ queryKey: masterDataKeys.trucks, queryFn: ({ signal }) => listTrucks(signal) });
@@ -168,17 +177,21 @@ export function ChallanDialog({
       toast.success(existing ? "Vehicle updated" : "Vehicle added", {
         description: `Challan ${challan.challanNumber}. Next: print it and load the vehicle.`,
       });
+      onSaved?.();
       onClose();
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Could not save. Please try again."),
   });
 
-  function next() {
+  /** The vehicle step is filled in; says what is missing otherwise. */
+  function vehicleReady() {
     setError(null);
-    if (mode === "OWN_TRUCK" && !truckId) return setError("Choose one of your trucks, or add a new one.");
-    if (mode === "PORTER" && !text.driverPhone.trim()) return setError("Enter the driver's phone number.");
-    setStep(2);
+    if (mode === "OWN_TRUCK" && !truckId) setError("Choose one of your trucks, or add a new one.");
+    else if (mode === "PORTER" && !text.driverPhone.trim()) setError("Enter the driver's phone number.");
+    else return true;
+    return false;
   }
+  const next = () => vehicleReady() && setStep(2);
 
   function submit() {
     setError(null);
@@ -212,6 +225,7 @@ export function ChallanDialog({
     });
   }
 
+  const Shell = inline ? InlineShell : Dialog;
   const steps = [
     { n: 1, label: "Vehicle" },
     { n: 2, label: "Items" },
@@ -219,15 +233,36 @@ export function ChallanDialog({
 
   return (
     <>
-      <Dialog
+      <Shell
         open
         onClose={onClose}
         title={existing ? `Change vehicle · ${existing.challanNumber}` : "Add a vehicle"}
-        description={step === 1 ? "Step 1 of 2: which vehicle is taking the items?" : "Step 2 of 2: what goes on this vehicle?"}
+        description={
+          vehicleOnly
+            ? `Which vehicle takes the ${piecesChosen} pieces you ticked?`
+            : step === 1 ? "Step 1 of 2: which vehicle is taking the items?" : "Step 2 of 2: what goes on this vehicle?"
+        }
         className="flex max-h-[calc(100dvh-2rem)] max-w-3xl flex-col"
         bodyClassName="min-h-0 flex-1 overflow-y-auto"
         footer={
-          step === 1 ? (
+          vehicleOnly ? (
+            <>
+              <Button variant="outline" onClick={onClose} disabled={save.isPending}>
+                {inline ? (
+                  <>
+                    <ArrowLeft />
+                    Back to products
+                  </>
+                ) : (
+                  "Cancel"
+                )}
+              </Button>
+              <Button onClick={() => vehicleReady() && submit()} disabled={save.isPending}>
+                {save.isPending ? <Loader2 className="animate-spin" /> : <Check />}
+                Save vehicle
+              </Button>
+            </>
+          ) : step === 1 ? (
             <>
               <Button variant="outline" onClick={onClose}>
                 Cancel
@@ -261,7 +296,7 @@ export function ChallanDialog({
         }
       >
         <div className="space-y-5">
-          <ol className="flex items-center gap-2" aria-label="Steps">
+          <ol className={cn("flex items-center gap-2", vehicleOnly && "hidden")} aria-label="Steps">
             {steps.map((s, i) => (
               <li key={s.n} className="flex items-center gap-2">
                 {i ? <span className="h-px w-8 bg-border" aria-hidden="true" /> : null}
@@ -282,6 +317,19 @@ export function ChallanDialog({
 
           {step === 1 ? (
             <div className="space-y-5">
+              {vehicleOnly ? (
+                <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">Carries: </span>
+                  {Object.entries(qty)
+                    .map(([key, n]) => {
+                      const name = key.startsWith("one:")
+                        ? board.oneTimeItems.find((item) => `one:${item.orderLineId}` === key)?.name
+                        : board.stock.find((row) => rowKey(row) === key)?.name;
+                      return `${name ?? "Item"} × ${n}`;
+                    })
+                    .join(", ")}
+                </p>
+              ) : null}
               <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Vehicle kind">
                 {(
                   [
@@ -536,7 +584,7 @@ export function ChallanDialog({
             </div>
           )}
         </div>
-      </Dialog>
+      </Shell>
 
       {/* Outside the vehicle form: a form inside a form would save the vehicle when the truck is saved. */}
       {addingTruck ? (
@@ -549,5 +597,19 @@ export function ChallanDialog({
         />
       ) : null}
     </>
+  );
+}
+
+/** The form as a card in the page: the same title, body and buttons as the pop-up. */
+function InlineShell({ title, description, footer, children }: React.ComponentProps<typeof Dialog>) {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+      <header className="border-b border-border px-4 py-3 sm:px-5">
+        <h3 className="font-semibold">{title}</h3>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      </header>
+      <div className="p-4 sm:p-5">{children}</div>
+      {footer ? <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/30 px-4 py-3 sm:px-5">{footer}</footer> : null}
+    </section>
   );
 }

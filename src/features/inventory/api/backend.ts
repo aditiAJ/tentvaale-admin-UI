@@ -6,6 +6,7 @@ import type {
   MovedLineView,
   RecordStockMovementRequest,
   StockMovementFilters,
+  ReturnLineRequest,
   StockMovementRow,
   StockMovementView,
 } from "@/features/inventory/types";
@@ -27,6 +28,8 @@ interface WireMovedLine {
   productId: number;
   variantId?: number | null;
   quantity: number;
+  notReturned?: number;
+  notReturnedReason?: string | null;
 }
 
 interface WireMovement {
@@ -43,6 +46,8 @@ interface WireMovement {
 
 interface WireMovementRow extends WireMovement {
   orderNumber?: string | null;
+  challanId?: string | null;
+  challanNumber?: string | null;
 }
 
 interface WireAvailability {
@@ -60,6 +65,8 @@ function lineFromWire(line: WireMovedLine): MovedLineView {
     productId: String(line.productId),
     variantId: line.variantId == null ? null : String(line.variantId),
     quantity: line.quantity,
+    notReturned: line.notReturned ?? 0,
+    notReturnedReason: line.notReturnedReason ?? null,
   };
 }
 
@@ -90,7 +97,12 @@ export async function listStockMovements(
   if (filters.orderId) params.set("orderId", filters.orderId);
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   const rows = await apiFetch<WireMovementRow[]>(`${BASE}/stock-movements?${params}`, { signal });
-  return rows.map((row) => ({ ...movementFromWire(row), orderNumber: row.orderNumber ?? null }));
+  return rows.map((row) => ({
+    ...movementFromWire(row),
+    orderNumber: row.orderNumber ?? null,
+    challanId: row.challanId ?? null,
+    challanNumber: row.challanNumber ?? null,
+  }));
 }
 
 /** Newest first. An order with no movements returns an empty list, not a 404. */
@@ -103,6 +115,29 @@ export async function listStockMovementsByOrder(
     { signal },
   );
   return rows.map(movementFromWire);
+}
+
+/** What came back, from every warehouse at once: one return movement per warehouse. */
+export async function recordReturn(
+  orderId: string,
+  request: { movedOn?: string; remarks?: string; lines: ReturnLineRequest[] },
+): Promise<StockMovementView[]> {
+  const created = await apiFetch<WireMovement[]>(`${BASE}/orders/${encodeURIComponent(orderId)}/returns`, {
+    method: "POST",
+    body: {
+      movedOn: request.movedOn || undefined,
+      remarks: request.remarks || undefined,
+      lines: request.lines.map((line) => ({
+        warehouseId: Number(line.warehouseId),
+        productId: Number(line.productId),
+        variantId: line.variantId ? Number(line.variantId) : undefined,
+        quantity: line.quantity,
+        notReturned: line.notReturned,
+        reason: line.reason || undefined,
+      })),
+    },
+  });
+  return created.map(movementFromWire);
 }
 
 export async function recordStockMovement(
