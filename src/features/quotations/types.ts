@@ -67,8 +67,21 @@ export interface QuotationLineView {
   miniBundle?: { miniBundleId: string; sets: number; quantityPerSet: number; imageUrl?: string | null } | null;
 }
 
+/**
+ * The function (Haldi, Sangeet ...) a requested line is for. On an edit, no `functionName` leaves the line's function as it
+ * is and "" takes it off its function.
+ */
+export interface FunctionFields {
+  functionName?: string;
+  /** yyyy-MM-dd */
+  functionDate?: string;
+  /** HH:mm */
+  functionStartTime?: string;
+  functionVenue?: string;
+}
+
 /** Sets of a Mini Bundle to add; the server turns them into one line per item, at this customer's rates. */
-export interface MiniBundleSetRequest {
+export interface MiniBundleSetRequest extends FunctionFields {
   miniBundleId: string;
   sets: number;
   rentalDays: number;
@@ -130,7 +143,7 @@ export interface QuotationView {
 }
 
 /** One requested line. Mirrors QuotationAdminController.LineRequest. */
-export interface CreateQuotationLineRequest {
+export interface CreateQuotationLineRequest extends FunctionFields {
   /** Empty for a one-time line, which names itself with `oneTimeName` instead. */
   productId: string;
   /** Required by the backend for a product that has variants. */
@@ -203,7 +216,7 @@ export interface CreateQuotationRequest {
  * an override is supplied. An existing line's product cannot change — that is
  * a different line, so it is sent without a lineId.
  */
-export interface UpdateQuotationLineRequest {
+export interface UpdateQuotationLineRequest extends FunctionFields {
   lineId?: string;
   /** Empty for a one-time line, which names itself with `oneTimeName` instead. */
   productId: string;

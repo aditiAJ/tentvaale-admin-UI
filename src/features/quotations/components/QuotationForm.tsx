@@ -41,7 +41,8 @@ import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
 import { ProductPickerPanel, pictureOf, type ChosenProduct } from "@/features/quotations/components/ProductPickerPanel";
-import { formatEventDate } from "@/features/quotations/components/QuotationParts";
+import { formatEventDate, formatTime } from "@/features/quotations/components/QuotationParts";
+import { FunctionsCard, type FunctionValues } from "@/features/quotations/components/FunctionsCard";
 import { useDateStock } from "@/features/quotations/useDateStock";
 import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -84,6 +85,15 @@ const schema = z.object({
     .string()
     .refine((value) => value === "" || isIsoDate(value), "Enter a valid date")
     .transform((value) => (value === "" ? undefined : value)),
+  functions: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string().trim().min(1, "Give the function a name").max(200, "Maximum 200 characters"),
+      date: z.string().refine((value) => value === "" || isIsoDate(value), "Enter a valid date"),
+      startTime: z.string(),
+      venue: z.string().trim().max(500, "Maximum 500 characters"),
+    }),
+  ),
   lines: z
     .array(
       z.object({
@@ -105,6 +115,8 @@ const schema = z.object({
         oneTime: z.boolean(),
         oneTimeName: z.string().trim().max(200, "Maximum 200 characters"),
         oneTimeRateType: z.enum(RATE_TYPES),
+        // The function the line is for ("" for none).
+        functionKey: z.string(),
         // What the line is for; optional.
         remark: z.string().trim().max(300, "Maximum 300 characters"),
       }).superRefine((line, context) => {
@@ -122,9 +134,19 @@ const schema = z.object({
       sets: positiveIntegerField("Sets"),
       rentalDays: positiveIntegerField("Days"),
       swaps: z.array(z.string()),
+      functionKey: z.string().optional(),
     }),
   ),
 }).superRefine((value, context) => {
+  // The quotation document tells functions apart by name and date, so two alike would be shown as one.
+  const seen = new Set<string>();
+  value.functions.forEach((fn, index) => {
+    const key = `${fn.name.toLowerCase()}|${fn.date}`;
+    if (fn.name && seen.has(key)) {
+      context.addIssue({ code: "custom", path: ["functions", index, "name"], message: "There is already a function with this name and date" });
+    }
+    seen.add(key);
+  });
   if (value.lines.length + value.newSets.length === 0) {
     context.addIssue({ code: "custom", path: ["lines"], message: "A quotation needs at least one line" });
   }
@@ -148,7 +170,29 @@ const emptyLine = () => ({
   oneTimeName: "",
   oneTimeRateType: "Qty" as const,
   remark: "",
+  functionKey: "",
 });
+
+/** How lines already saved tell their functions apart; the same rule as the quotation document. */
+const functionKeyOf = (line: { functionName?: string | null; functionDate?: string | null }) =>
+  line.functionName ? `${line.functionName}|${line.functionDate ?? ""}` : "";
+
+function functionsOf(lines: QuotationView["lines"]): FunctionValues[] {
+  const found = new Map<string, FunctionValues>();
+  for (const line of lines) {
+    const key = functionKeyOf(line);
+    if (key && !found.has(key)) {
+      found.set(key, {
+        key,
+        name: line.functionName ?? "",
+        date: line.functionDate ?? "",
+        startTime: line.functionStartTime ?? "",
+        venue: line.functionVenue ?? "",
+      });
+    }
+  }
+  return [...found.values()];
+}
 
 /** Today plus the backend's default validity, as yyyy-MM-dd, shown so staff can see and change it. */
 const defaultValidUntil = () => {
@@ -259,7 +303,9 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             oneTimeName: line.oneTime ? line.productName : "",
             oneTimeRateType: line.rateType ?? "Qty",
             remark: line.remark ?? "",
+            functionKey: functionKeyOf(line),
           })),
+          functions: functionsOf(existing.lines),
           newSets: [],
         }
       : {
@@ -274,6 +320,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           discountType: "FLAT",
           discountAmount: "",
           lines: [emptyLine()],
+          functions: [],
           newSets: [],
         },
   });
@@ -290,6 +337,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   const quotableSets = (miniBundles.data ?? []).filter((bundle) => bundle.active && bundle.unavailableReasons.length === 0);
 
   const [picking, setPicking] = useState(false);
+  // The function the product picker is adding to ("" for none).
+  const [pickingFor, setPickingFor] = useState("");
 
   // Watched rather than read on submit, because the running estimate is the
   // only feedback there is while the quotation is being built. useWatch rather
@@ -299,6 +348,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   const watchedCustomerId = useWatch({ control, name: "customerId" });
   const watchedSets = useWatch({ control, name: "newSets" }) ?? [];
   const watchedEventDate = useWatch({ control, name: "eventDate" });
+  const functions = useWatch({ control, name: "functions" }) ?? [];
 
   // A quotation belongs to a customer record by id (its order, deposit and credit notes all hang off it), so the customer is
   // chosen from the list by id. Editing starts on the quotation's own customer even if they have since been renamed.
@@ -476,7 +526,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     const days = Number(line?.rentalDays);
     if (!line?.productId || line.oneTime || !Number.isInteger(count) || count < 1 || !Number.isInteger(days) || days < 1) return [];
     if (productsById.get(line.productId)?.hasVariants && !line.variantId) return [];
-    return [{ key: field.id, productId: line.productId, variantId: line.variantId || undefined, quantity: count, rentalDays: days }];
+    const functionDate = functions.find((fn) => fn.key === line.functionKey)?.date || undefined;
+    return [{ key: field.id, productId: line.productId, variantId: line.variantId || undefined, quantity: count, rentalDays: days, functionDate }];
   });
   // The items of sets being added are checked after the lines, so they see what the lines leave free.
   const newSetStocks = newSets.fields.map((field, index) => {
@@ -553,6 +604,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         variantId: variantId ?? "",
         quantity: String(quantity),
         unitRatePerDay: product ? String(quotedFor(product, variant)) : "0",
+        functionKey: pickingFor,
       };
     });
     replace([...kept, ...added]);
@@ -565,8 +617,38 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     const lines = getValues("lines");
     const kept = lines.filter((line) => line.productId || line.oneTime);
     if (kept.length !== lines.length) replace(kept);
-    newSets.append({ miniBundleId, sets: "1", rentalDays: "1", swaps: bundle.items.map(() => "") });
+    newSets.append({ miniBundleId, sets: "1", rentalDays: "1", swaps: bundle.items.map(() => ""), functionKey: "" });
     setPickingSet(false);
+  };
+
+  const setFunctions = (next: FunctionValues[]) => setValue("functions", next, { shouldDirty: true });
+  const addFunction = (name: string) =>
+    setFunctions([...getValues("functions"), { key: crypto.randomUUID(), name, date: getValues("eventDate") ?? "", startTime: "", venue: "" }]);
+  const removeFunction = (index: number) => {
+    const { key } = getValues("functions")[index];
+    getValues("lines").forEach((line, position) => {
+      if (line.functionKey === key) setValue(`lines.${position}.functionKey`, "", { shouldDirty: true });
+    });
+    getValues("newSets").forEach((set, position) => {
+      if (set.functionKey === key) setValue(`newSets.${position}.functionKey`, "", { shouldDirty: true });
+    });
+    if (pickingFor === key) setPickingFor("");
+    setFunctions(getValues("functions").filter((_, position) => position !== index));
+  };
+  /** What a line or set sends: its function's fields, with "" as the name for none so an edit takes the old one off. */
+  const functionFields = (key: string | undefined, list: FunctionValues[]) => {
+    const fn = list.find((candidate) => candidate.key === key);
+    return fn
+      ? { functionName: fn.name, functionDate: fn.date || undefined, functionStartTime: fn.startTime || undefined, functionVenue: fn.venue || undefined }
+      : { functionName: "" };
+  };
+  /** Form lines in the order shown: by function, then those on none. The quotation keeps this order. */
+  const byFunction = (lines: { functionKey: string }[], list: { key: string }[]) => {
+    const rank = (index: number) => {
+      const found = list.findIndex((fn) => fn.key === lines[index]?.functionKey);
+      return found < 0 ? list.length : found;
+    };
+    return lines.map((_, index) => index).sort((a, b) => rank(a) - rank(b) || a - b);
   };
 
   /** The positions in the form of one saved set's lines. */
@@ -601,10 +683,11 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     return area !== null && area === Number(line.quantity) ? { lengthFt: Number(boxes.length), widthFt: Number(boxes.width) } : {};
   };
 
-  const setsToSend = (values: FormOutput) =>
+  const setsToSend = (values: FormOutput, list: FunctionValues[]) =>
     values.newSets.map((set) => {
       const bundle = miniBundlesById.get(set.miniBundleId);
       return {
+        ...functionFields(set.functionKey, list),
         miniBundleId: set.miniBundleId,
         sets: set.sets,
         rentalDays: set.rentalDays,
@@ -618,11 +701,24 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         // Blank keeps the date it has. A moved date goes through the same call as the pencil on the quotation page, so the
         // functions' days and the customer's plan follow it; the lines are then saved with the new date.
         const eventDate = values.eventDate ?? existing.eventDate ?? undefined;
+        let list: FunctionValues[] = values.functions;
         if (!IS_MOCK && eventDate && eventDate !== existing.eventDate) {
           await changeQuotationEventDate(existing.id, eventDate);
+          // The server has just moved the saved functions' days with the event. The save below must not put them back,
+          // so a function whose date staff did not touch moves by the same number of days.
+          const saved = new Map(functionsOf(existing.lines).map((fn) => [fn.key, fn.date]));
+          const from = existing.eventDate ?? [...saved.values()].filter(Boolean).sort()[0];
+          if (from) {
+            const moved = Date.parse(eventDate) - Date.parse(from);
+            list = list.map((fn) =>
+              fn.date && saved.get(fn.key) === fn.date
+                ? { ...fn, date: new Date(Date.parse(fn.date) + moved).toISOString().slice(0, 10) }
+                : fn,
+            );
+          }
         }
         return updateQuotation(existing.id, {
-          miniBundles: setsToSend(values),
+          miniBundles: setsToSend(values, list),
           customerId,
           eventDate,
           securityDeposit: values.securityDeposit,
@@ -630,8 +726,9 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           transportationCharge: values.transportationCharge,
           installationCharge: values.installationCharge,
           ...discountRequest(values),
-          lines: values.lines.map((line, index) => ({
+          lines: byFunction(values.lines, list).map((index) => [values.lines[index], index] as const).map(([line, index]) => ({
             ...sidesFor(line, index),
+            ...functionFields(line.functionKey, list),
             lineId: line.lineId || undefined,
             productId: line.oneTime ? "" : line.productId,
             variantId: line.oneTime ? undefined : line.variantId || undefined,
@@ -647,7 +744,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       }
       const customer = customers.data?.find((candidate) => candidate.id === customerId);
       return createQuotation({
-        miniBundles: setsToSend(values),
+        miniBundles: setsToSend(values, values.functions),
         customerId,
         // The controller takes a name and email too; the mock copies them from
         // the customer record, and these are the same values.
@@ -660,8 +757,9 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         installationCharge: values.installationCharge,
         ...discountRequest(values),
         validUntil: values.validUntil,
-        lines: values.lines.map(({ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark }, index) => ({
+        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark, functionKey }, index]) => ({
           ...sidesFor(values.lines[index], index),
+          ...functionFields(functionKey, values.functions),
           productId: oneTime ? "" : productId,
           variantId: oneTime ? undefined : variantId || undefined,
           quantity,
@@ -895,6 +993,25 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         </CardContent>
       </Card>
 
+      <FunctionsCard
+        functions={functions}
+        counts={[...watchedLines.filter((line) => line.productId || line.oneTime), ...watchedSets].reduce(
+          (counts, line) => (line.functionKey ? counts.set(line.functionKey, (counts.get(line.functionKey) ?? 0) + 1) : counts),
+          new Map<string, number>(),
+        )}
+        errors={functions.map((_, index) => errors.functions?.[index]?.name?.message ?? errors.functions?.[index]?.venue?.message ?? errors.functions?.[index]?.date?.message)}
+        disabled={mutation.isPending}
+        onAdd={addFunction}
+        onChange={(index, patch) => setFunctions(getValues("functions").map((fn, position) => (position === index ? { ...fn, ...patch } : fn)))}
+        onRemove={removeFunction}
+        onChooseProducts={(key) => {
+          setPickingFor(key);
+          setPicking(true);
+          // The picker opens in the Lines card, which may be below the screen.
+          setTimeout(() => document.getElementById("adding-products-to")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+        }}
+      />
+
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-3">
           <CardTitle>Lines</CardTitle>
@@ -903,7 +1020,10 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setPicking(true)}
+              onClick={() => {
+                setPickingFor("");
+                setPicking(true);
+              }}
               disabled={mutation.isPending || products.isPending}
             >
               <ListPlus />
@@ -958,6 +1078,12 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           </CardContent>
         ) : null}
 
+        {picking && pickingFor ? (
+          <CardContent id="adding-products-to" className="border-t border-border py-2 text-sm">
+            Adding products to <strong>{functions.find((fn) => fn.key === pickingFor)?.name || "this function"}</strong>
+          </CardContent>
+        ) : null}
+
         {picking ? (
           <ProductPickerPanel
             products={products.data ?? []}
@@ -985,8 +1111,14 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               </tr>
             </THead>
             <TBody>
-              {fields.map((field, index) => {
+              {byFunction(watchedLines, functions).map((index, position, order) => {
+                const field = fields[index];
+                if (!field) return null;
                 const line = watchedLines[index];
+                const fn = functions.find((candidate) => candidate.key === line?.functionKey);
+                // A heading wherever the function changes, once there are functions at all.
+                const startsFunction =
+                  functions.length > 0 && (position === 0 || (watchedLines[order[position - 1]]?.functionKey ?? "") !== (line?.functionKey ?? ""));
                 const rate = rateFor(line);
                 const rateType = rateTypeFor(line);
                 const priced = priceLine(line);
@@ -999,13 +1131,28 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 // A line of a Mini Bundle's sets: only its rate and remark are changed here.
                 const setLine = setLineOf(line);
                 const groupId = setLine?.bundleGroupId ?? null;
-                const startsSet = groupId !== null && setLineOf(watchedLines[index - 1])?.bundleGroupId !== groupId;
+                const startsSet =
+                  groupId !== null && (position === 0 || setLineOf(watchedLines[order[position - 1]])?.bundleGroupId !== groupId);
                 const members = startsSet
                   ? watchedLines.flatMap((other, position) => (setLineOf(other)?.bundleGroupId === groupId ? [position] : []))
                   : [];
 
                 return (
                   <Fragment key={field.id}>
+                  {startsFunction ? (
+                    <tr className="border-t border-border bg-primary/5">
+                      <td colSpan={8} className="px-4 py-2">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="text-sm font-semibold">{fn ? fn.name || "Unnamed function" : "No function"}</span>
+                          {fn ? (
+                            <span className="text-xs text-muted-foreground">
+                              {[fn.date ? formatEventDate(fn.date) : null, formatTime(fn.startTime), fn.venue].filter(Boolean).join(" · ")}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : null}
                   {startsSet && setLine?.miniBundle ? (
                     <SavedSetHeader
                       name={setLine.bundleName ?? "Mini Bundle"}
@@ -1038,7 +1185,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                     />
                   ) : null}
                   <TR>
-                    <TD className="tabular pt-4 align-top text-muted-foreground">{index + 1}</TD>
+                    <TD className="tabular pt-4 align-top text-muted-foreground">{position + 1}</TD>
                     <TD className="align-top">
                       {setLine ? (
                         <p className="min-w-52 pt-1.5 text-sm">{setLine.productName}</p>
@@ -1208,6 +1355,28 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                         disabled={mutation.isPending}
                         className="mt-1.5 h-8 text-xs"
                       />
+                      {functions.length > 0 ? (
+                        <Select
+                          value={line?.functionKey ?? ""}
+                          onChange={(event) =>
+                            // A Mini Bundle's sets stay together, so they move to a function together.
+                            (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
+                              setValue(`lines.${member}.functionKey`, event.target.value, { shouldDirty: true }),
+                            )
+                          }
+                          aria-label={`Function for line ${position + 1}`}
+                          disabled={mutation.isPending}
+                          className="mt-1.5 h-8 text-xs"
+                        >
+                          <option value="">No function</option>
+                          {functions.map((option) => (
+                            <option key={option.key} value={option.key}>
+                              For {option.name || "unnamed function"}
+                              {option.date ? ` (${formatEventDate(option.date)})` : ""}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : null}
                       {rowErrors?.remark ? <p className="mt-1 text-xs text-destructive">{rowErrors.remark.message}</p> : null}
                     </TD>
 
@@ -1356,8 +1525,24 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               const values = watchedSets[index];
               if (!values) return null;
               return (
+                <div key={field.id} className="space-y-1.5">
+                {functions.length > 0 ? (
+                  <Select
+                    value={values.functionKey ?? ""}
+                    onChange={(event) => setValue(`newSets.${index}.functionKey`, event.target.value, { shouldDirty: true })}
+                    aria-label={`Function for new set ${index + 1}`}
+                    disabled={mutation.isPending}
+                    className="h-8 w-auto text-xs"
+                  >
+                    <option value="">No function</option>
+                    {functions.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        For {option.name || "unnamed function"}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
                 <NewSetCard
-                  key={field.id}
                   bundle={miniBundlesById.get(values.miniBundleId)}
                   values={values}
                   rate={setRate}
@@ -1373,6 +1558,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                   removable={fields.length + newSets.fields.length > 1}
                   stock={<SetStockBadge parts={newSetStocks[index].map((part) => ({ name: part.name, stock: stockOf(part.key) }))} />}
                 />
+                </div>
               );
             })}
           </CardContent>

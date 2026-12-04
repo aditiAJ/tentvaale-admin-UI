@@ -6,6 +6,7 @@ import type { RateType } from "@/features/master-data/storefront";
 import type {
   QuotationVersionView,
   CreateQuotationRequest,
+  FunctionFields,
   MiniBundleSetRequest,
   QuotationLineView,
   QuotationStatus,
@@ -140,8 +141,18 @@ function lineFromWire(line: WireLine): QuotationLineView {
 }
 
 /** The sets to add, with the ids as the backend takes them. */
+function functionBody(line: FunctionFields) {
+  return {
+    functionName: line.functionName,
+    functionDate: line.functionDate || undefined,
+    functionStartTime: line.functionStartTime || undefined,
+    functionVenue: line.functionVenue || undefined,
+  };
+}
+
 function setsBody(sets: MiniBundleSetRequest[] | undefined) {
   return sets?.map((set) => ({
+    ...functionBody(set),
     miniBundleId: Number(set.miniBundleId),
     sets: set.sets,
     rentalDays: set.rentalDays,
@@ -252,6 +263,7 @@ export async function createQuotation(request: CreateQuotationRequest): Promise<
         remark: line.remark,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
+        ...functionBody(line),
       })),
       miniBundles: setsBody(request.miniBundles),
     },
@@ -287,6 +299,7 @@ export async function updateQuotation(
         remark: line.remark,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
+        ...functionBody(line),
       })),
       miniBundles: setsBody(request.miniBundles),
     },

@@ -4,6 +4,7 @@
  * storefront (the two copies of this file are identical): it knows nothing of either app, only of the plain
  * QuotationDoc each one fills in.
  */
+import { Fragment } from "react";
 import { Circle, Document, Font, Image, Page, Path, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 
 // Noto Sans carries the rupee sign; Playfair Display is the heading face.
@@ -282,7 +283,7 @@ export function make(theme: DocTheme) {
       tagline: { color: HEAD_TEXT, fontSize: 5.5, letterSpacing: 1.6, marginTop: 3, textAlign: "center" },
       divider: { width: 1, alignSelf: "stretch", backgroundColor: HEAD_GOLD, opacity: 0.55, marginHorizontal: 14 },
       headMid: { flex: 1, alignItems: "center" },
-      headTitle: { fontFamily: "Playfair Display", fontWeight: 700, color: HEAD_GOLD, fontSize: 14, textAlign: "center", letterSpacing: 0.6 },
+      headTitle: { fontFamily: "Playfair Display", fontWeight: 700, color: HEAD_GOLD, fontSize: 13, textAlign: "center", letterSpacing: 0.6 },
       headTitleBig: { fontFamily: "Playfair Display", fontWeight: 700, color: HEAD_GOLD, fontSize: 22, textAlign: "center", letterSpacing: 1 },
       headSub: { color: HEAD_TEXT, fontSize: 8, marginTop: 6, textAlign: "center" },
       orn: { width: 90, height: 1, backgroundColor: HEAD_GOLD, opacity: 0.6, marginTop: 6 },
@@ -293,7 +294,7 @@ export function make(theme: DocTheme) {
       metaValue: { color: HEAD_TEXT, fontSize: 8.5, marginTop: 1 },
       pageNo: { color: HEAD_GOLD, fontSize: 8, textAlign: "right", marginBottom: 6 },
       // body
-      body: { paddingHorizontal: 28, paddingTop: 16 },
+      body: { paddingHorizontal: 28 },
       strip: { flexDirection: "row", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.border },
       stripCell: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", minWidth: 0, flexDirection: "row", alignItems: "center", paddingLeft: 10, borderRightWidth: 1, borderRightColor: c.border },
       stripLast: { borderRightWidth: 0 },
@@ -305,6 +306,8 @@ export function make(theme: DocTheme) {
       table: { borderWidth: 1, borderColor: c.border, backgroundColor: c.card },
       thead: { flexDirection: "row", backgroundColor: HEAD, paddingVertical: 6, paddingHorizontal: 8 },
       th: { color: "#ffffff", fontSize: 7, fontWeight: 600, letterSpacing: 0.4, textAlign: "center" },
+      // A detail table draws its own sides row by row, so that its total can leave the table border behind.
+      side: { borderLeftWidth: 1, borderRightWidth: 1, borderLeftColor: c.border, borderRightColor: c.border, backgroundColor: c.card },
       tr: { flexDirection: "row", paddingVertical: 6, paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: c.border, alignItems: "center" },
       trTotal: { backgroundColor: c.soft },
       cellCenter: { textAlign: "center" },
@@ -400,7 +403,7 @@ export function Header({
   meta: { icon: IconName; label: string; value: string }[];
 }) {
   return (
-    <View fixed>
+    <View fixed style={{ marginBottom: 16 }}>
       <View style={s.head}>
         <View style={s.headBrand}>
           <Brand s={s} company={doc.company} />
@@ -524,6 +527,99 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
     for (const l of f.lines) groups.set(l.category, [...(groups.get(l.category) ?? []), l]);
     return [...groups.entries()];
   };
+
+  const detailRow = (l: DocLine) => (
+    <View style={[s.tr, s.side]} key={codes.get(l)} wrap={false}>
+          <Text style={[s.cellCenter, s.gold, { width: 36, fontSize: 8 }]}>{codes.get(l)}</Text>
+          <View style={{ flex: 1, paddingHorizontal: 6 }}>
+            <Text style={{ fontWeight: 600 }}>{l.name}</Text>
+            {l.variant ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.variant}</Text> : null}
+            {l.contents ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>Includes: {l.contents}</Text> : null}
+            {l.remark ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.remark}</Text> : null}
+          </View>
+          <View style={{ width: 52, alignItems: "center" }}>
+            <Text style={s.cellCenter}>{l.quantity}</Text>
+            {/* Pieces are what QTY means; a length or an area says what it counts. */}
+            {l.contents || (l.rateType && l.rateType !== "Qty") ? (
+              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>{unitOf(l)}</Text>
+            ) : null}
+          </View>
+          <View style={{ width: 66, alignItems: "center" }}>
+            <Text style={s.cellCenter}>{number(l.rate)}</Text>
+            {l.contents ? (
+              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>/ set / day</Text>
+            ) : l.rateType && l.rateType !== "Qty" ? (
+              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>{RATE_PER[l.rateType]}</Text>
+            ) : null}
+          </View>
+          <Text style={[s.cellCenter, { width: 40 }]}>{l.days}</Text>
+          <Text style={[s.cellCenter, { width: 78 }]}>{number(l.amount)}</Text>
+        </View>
+  );
+
+  // ---- page breaks -------------------------------------------------------------------------------
+  // The rules, for any quotation: a block that fits on a page is never cut in two; a longer one breaks between rows,
+  // with its heading kept beside its first row and its total beside its last. Heights are estimates in points, on the
+  // generous side, and FITS is well under what a page holds, so a block held whole can never run into the footer.
+  const FITS = 540;
+  // "Keep a heading with what follows" (minPresenceAhead) only works for a block that has others before it among its
+  // siblings. So a long function's headings, tables and pictures are laid straight into the page, not in a group.
+  const block = (key: string, whole: boolean, gap: number, content: React.ReactNode) =>
+    whole ? (
+      <View key={key} wrap={false} style={{ marginBottom: gap }}>
+        {content}
+      </View>
+    ) : (
+      <Fragment key={key}>
+        {content}
+        {gap ? <View style={{ height: gap }} /> : null}
+      </Fragment>
+    );
+  const textLines = (text: string | null | undefined, perLine: number) => (text ? Math.ceil(text.length / perLine) : 0);
+  const rowHeight = (l: DocLine) =>
+    16 +
+    12 * Math.max(1, textLines(l.name, 42)) +
+    10 * (textLines(l.variant, 50) + textLines(l.contents ? `Includes: ${l.contents}` : null, 50) + textLines(l.remark, 50));
+  const detailHeight = (f: DocFunction) =>
+    byCategory(f).reduce(
+      (sum, [, lines]) => sum + 34 + 21 + 28 + lines.reduce((rows, l) => rows + rowHeight(l), 0),
+      70 + 12 * textLines(f.venue, 70) + 55,
+    );
+  /** One row of up to three picture tiles. */
+  const tileRowHeight = (lines: DocLine[]) =>
+    Math.max(...lines.map((l) => (pictureOf(l) ? 114 : 24) + 14 + 11 * textLines(`${l.name} ${l.variant ?? ""}`, 24))) + 10;
+  const collectionHeight = (f: DocFunction) =>
+    byCategory(f).reduce((sum, [, lines]) => {
+      let height = sum + 30;
+      for (let i = 0; i < lines.length; i += 3) height += tileRowHeight(lines.slice(i, i + 3));
+      return height;
+    }, 55 + 40);
+
+  const tile = (l: DocLine) => {
+      const src = pictureOf(l);
+      return (
+        <View style={s.tile} key={codes.get(l)} wrap={false}>
+          {src ? (
+            <View>
+              {/* eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt text */}
+              <Image src={src} style={s.tileImg} />
+              <Text style={s.tileCode}>{codes.get(l)}</Text>
+            </View>
+          ) : (
+            <View style={{ paddingHorizontal: 8, paddingTop: 7 }}>
+              <Text style={[s.tileCode, { position: "relative", top: 0, left: 0, alignSelf: "flex-start" }]}>{codes.get(l)}</Text>
+            </View>
+          )}
+          <View style={s.tileFoot}>
+            <Text style={{ fontSize: 8, fontWeight: 600, flex: 1, paddingRight: 4 }}>
+              {l.name}
+              {l.variant ? ` · ${l.variant}` : ""}
+            </Text>
+            <Text style={{ fontSize: 8, color: c.gold }}>{l.quantity} {unitOf(l)}</Text>
+          </View>
+        </View>
+      );
+    };
 
   // The collection pages are part of the document whenever any item has a picture on record, loaded or not. An item
   // with no picture shows as a compact tile (code, name, quantity), not as a placeholder picture.
@@ -672,15 +768,23 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
         <Footer s={s} company={co} />
       </Page>
 
-      {/* ---------------- one page per function ---------------- */}
+      {/* ---------------- each function; short ones share a page ---------------- */}
+      <Page size="A4" style={s.page}>
+        <Header s={s} doc={doc} title="DETAILED SELECTION & ESTIMATE" subtitle={`Quotation No. : ${doc.number}`} meta={metaEvent} />
+        <View style={s.body}>
       {functions.map((f, fi) => {
-        let n = 0;
-        return (
-          <Page key={`fn-${f.name}-${fi}`} size="A4" style={s.page}>
-            <Header s={s} doc={doc} title="DETAILED SELECTION & ESTIMATE" subtitle={`Quotation No. : ${doc.number}`} meta={metaEvent} />
-            <View style={s.body}>
-              <View style={s.fnHead} wrap={false}>
-                <View style={s.fnBadge}>
+        const whole = detailHeight(f) <= FITS;
+        const categories = byCategory(f);
+        const total = (
+          <View style={s.fnTotal}>
+            <Text style={s.fnTotalLabel}>{f.name.toUpperCase()} SELECTION TOTAL</Text>
+            <Text style={s.fnTotalValue}>{rupees(functionTotal(f))}</Text>
+          </View>
+        );
+        return block(`fn-${f.name}-${fi}`, whole, fi < functions.length - 1 ? 22 : 0, (
+          <>
+            <View style={s.fnHead} wrap={false} minPresenceAhead={whole ? undefined : 220}>
+              <View style={s.fnBadge}>
                   <Text style={{ color: c.gold, fontWeight: 700, fontSize: 12 }}>{String(fi + 1).padStart(2, "0")}</Text>
                 </View>
                 <View>
@@ -691,59 +795,32 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                   </Text>
                   {f.venue ? <Text style={s.muted}>Venue: {f.venue}</Text> : null}
                 </View>
-              </View>
+            </View>
 
-              {byCategory(f).map(([category, lines], ci) => (
-                <View key={category}>
-                  <View style={s.catRow} minPresenceAhead={70}>
-                    <View style={s.catBadge}>
-                      <Text style={{ color: c.gold, fontSize: 8, fontWeight: 700 }}>{String.fromCharCode(65 + ci)}</Text>
-                    </View>
-                    <Text style={s.catTitle}>
-                      {String.fromCharCode(65 + ci)}.  {category.toUpperCase()}
-                    </Text>
+            {categories.map(([category, lines], ci) => (
+              <Fragment key={category}>
+                <View style={s.catRow} wrap={false} minPresenceAhead={190}>
+                  <View style={s.catBadge}>
+                    <Text style={{ color: c.gold, fontSize: 8, fontWeight: 700 }}>{String.fromCharCode(65 + ci)}</Text>
                   </View>
-                  <View style={s.table}>
-                    <View style={s.thead} fixed>
-                      <Text style={[s.th, { width: 36 }]}>#</Text>
-                      <Text style={[s.th, { flex: 1 }]}>ITEM</Text>
-                      <Text style={[s.th, { width: 52 }]}>QTY</Text>
-                      <Text style={[s.th, { width: 66 }]}>RATE (₹)</Text>
-                      <Text style={[s.th, { width: 40 }]}>DAYS</Text>
-                      <Text style={[s.th, { width: 78 }]}>AMOUNT (₹)</Text>
-                    </View>
-                    {lines.map((l) => {
-                      n += 1;
-                      return (
-                        <View style={s.tr} key={`${l.name}-${n}`} wrap={false}>
-                          <Text style={[s.cellCenter, s.gold, { width: 36, fontSize: 8 }]}>{codes.get(l)}</Text>
-                          <View style={{ flex: 1, paddingHorizontal: 6 }}>
-                            <Text style={{ fontWeight: 600 }}>{l.name}</Text>
-                            {l.variant ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.variant}</Text> : null}
-                            {l.contents ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>Includes: {l.contents}</Text> : null}
-                            {l.remark ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.remark}</Text> : null}
-                          </View>
-                          <View style={{ width: 52, alignItems: "center" }}>
-                            <Text style={s.cellCenter}>{l.quantity}</Text>
-                            {/* Pieces are what QTY means; a length or an area says what it counts. */}
-                            {l.contents || (l.rateType && l.rateType !== "Qty") ? (
-                              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>{unitOf(l)}</Text>
-                            ) : null}
-                          </View>
-                          <View style={{ width: 66, alignItems: "center" }}>
-                            <Text style={s.cellCenter}>{number(l.rate)}</Text>
-                            {l.contents ? (
-                              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>/ set / day</Text>
-                            ) : l.rateType && l.rateType !== "Qty" ? (
-                              <Text style={[s.muted, { fontSize: 6.5, marginTop: 1 }]}>{RATE_PER[l.rateType]}</Text>
-                            ) : null}
-                          </View>
-                          <Text style={[s.cellCenter, { width: 40 }]}>{l.days}</Text>
-                          <Text style={[s.cellCenter, { width: 78 }]}>{number(l.amount)}</Text>
-                        </View>
-                      );
-                    })}
-                    <View style={[s.tr, s.trTotal]} wrap={false}>
+                  <Text style={s.catTitle}>
+                    {String.fromCharCode(65 + ci)}.  {category.toUpperCase()}
+                  </Text>
+                </View>
+                <View>
+                  <View style={s.thead} fixed>
+                    <Text style={[s.th, { width: 36 }]}>#</Text>
+                    <Text style={[s.th, { flex: 1 }]}>ITEM</Text>
+                    <Text style={[s.th, { width: 52 }]}>QTY</Text>
+                    <Text style={[s.th, { width: 66 }]}>RATE (₹)</Text>
+                    <Text style={[s.th, { width: 40 }]}>DAYS</Text>
+                    <Text style={[s.th, { width: 78 }]}>AMOUNT (₹)</Text>
+                  </View>
+                  {lines.slice(0, -1).map(detailRow)}
+                  {/* The last row goes with the totals under it: a total never stands alone on a page. */}
+                  <View wrap={false}>
+                    {lines.slice(-1).map(detailRow)}
+                    <View style={[s.tr, s.side, s.trTotal, { borderBottomWidth: 1, borderBottomColor: c.border }]}>
                       <Text style={{ flex: 1, textAlign: "right", fontWeight: 700, paddingRight: 10, fontSize: 8 }}>
                         {category.toUpperCase()} TOTAL
                       </Text>
@@ -751,83 +828,74 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                         {number(lines.reduce((sum, l) => sum + l.amount, 0))}
                       </Text>
                     </View>
+                    {ci === categories.length - 1 ? total : null}
                   </View>
                 </View>
-              ))}
-
-              <View style={s.fnTotal} wrap={false}>
-                <Text style={s.fnTotalLabel}>{f.name.toUpperCase()} SELECTION TOTAL</Text>
-                <Text style={s.fnTotalValue}>{rupees(functionTotal(f))}</Text>
-              </View>
-            </View>
-            <Footer s={s} company={co} />
-          </Page>
-        );
+              </Fragment>
+            ))}
+          </>
+        ));
       })}
+        </View>
+        <Footer s={s} company={co} />
+      </Page>
 
       {/* ---------------- picture collection ---------------- */}
       {imageLines ? (
         <Page size="A4" style={s.page}>
           <Header s={s} doc={doc} title="SELECTED COLLECTION" subtitle="A VISUAL REFERENCE OF YOUR SELECTIONS" meta={metaEvent} />
           <View style={s.body}>
-            {functions.map((f, fi) => (
-              <View key={`col-${f.name}-${fi}`} wrap>
-                <View style={[s.fnHead, { marginTop: fi ? 14 : 0 }]}>
-                  <View style={s.fnBadge}>
-                    <Text style={{ color: c.gold, fontWeight: 700, fontSize: 12 }}>{String(fi + 1).padStart(2, "0")}</Text>
-                  </View>
-                  <View>
-                    <Text style={[s.fnTitle, { fontSize: 15 }]}>{f.name.toUpperCase()} COLLECTION</Text>
-                    <Text style={s.fnLine}>
-                      {[longDate(f.date)?.toUpperCase(), clock(f.startTime) ? `${clock(f.startTime)} ONWARDS` : null].filter(Boolean).join("   |   ")}
-                    </Text>
-                  </View>
-                </View>
-                {byCategory(f).map(([category, lines]) => (
-                  <View key={category} wrap={lines.length > 6}>
-                    <View style={s.catRule}>
-                      <View style={s.catRuleLine} />
-                      <Text style={s.catRuleText}>{category.toUpperCase()}</Text>
-                      <View style={s.catRuleLine} />
+            {functions.map((f, fi) => {
+              const whole = collectionHeight(f) <= FITS;
+              const categories = byCategory(f);
+              const lastFunction = fi === functions.length - 1;
+              return block(`col-${f.name}-${fi}`, whole, lastFunction ? 0 : 14, (
+                <>
+                  <View style={s.fnHead} wrap={false} minPresenceAhead={whole ? undefined : 220}>
+                    <View style={s.fnBadge}>
+                      <Text style={{ color: c.gold, fontWeight: 700, fontSize: 12 }}>{String(fi + 1).padStart(2, "0")}</Text>
                     </View>
-                    <View style={s.grid}>
-                      {lines.map((l, li) => {
-                        const src = pictureOf(l);
-                        return (
-                          <View style={s.tile} key={`${l.name}-${li}`} wrap={false}>
-                            {src ? (
-                              <View>
-                                {/* eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt text */}
-                                <Image src={src} style={s.tileImg} />
-                                <Text style={s.tileCode}>{codes.get(l)}</Text>
-                              </View>
-                            ) : (
-                              <View style={{ paddingHorizontal: 8, paddingTop: 7 }}>
-                                <Text style={[s.tileCode, { position: "relative", top: 0, left: 0, alignSelf: "flex-start" }]}>{codes.get(l)}</Text>
-                              </View>
-                            )}
-                            <View style={s.tileFoot}>
-                              <Text style={{ fontSize: 8, fontWeight: 600, flex: 1, paddingRight: 4 }}>
-                                {l.name}
-                                {l.variant ? ` · ${l.variant}` : ""}
+                    <View>
+                      <Text style={[s.fnTitle, { fontSize: 15 }]}>{f.name.toUpperCase()} COLLECTION</Text>
+                      <Text style={s.fnLine}>
+                        {[longDate(f.date)?.toUpperCase(), clock(f.startTime) ? `${clock(f.startTime)} ONWARDS` : null].filter(Boolean).join("   |   ")}
+                      </Text>
+                    </View>
+                  </View>
+                  {categories.map(([category, lines], ci) => {
+                    // The function's last row of pictures goes with its total (and, at the very end, the note).
+                    const last = ci === categories.length - 1;
+                    const split = last ? lines.length - (lines.length % 3 || 3) : lines.length;
+                    const rule = (
+                      <View style={s.catRule} wrap={false} minPresenceAhead={170}>
+                        <View style={s.catRuleLine} />
+                        <Text style={s.catRuleText}>{category.toUpperCase()}</Text>
+                        <View style={s.catRuleLine} />
+                      </View>
+                    );
+                    return (
+                      <Fragment key={category}>
+                        {split > 0 ? rule : null}
+                        {split > 0 ? <View style={s.grid}>{lines.slice(0, split).map(tile)}</View> : null}
+                        {last ? (
+                          <View wrap={false} style={{ marginTop: split > 0 ? 10 : 0 }}>
+                            {split > 0 ? null : rule}
+                            <View style={s.grid}>{lines.slice(split).map(tile)}</View>
+                            <View style={{ alignSelf: "flex-end", marginTop: 8, flexDirection: "row", borderWidth: 1, borderColor: c.border }}>
+                              <Text style={{ paddingVertical: 6, paddingHorizontal: 12, fontSize: 8.5, fontWeight: 600 }}>{f.name.toUpperCase()} TOTAL</Text>
+                              <Text style={{ backgroundColor: c.gold, color: "#ffffff", fontWeight: 700, paddingVertical: 6, paddingHorizontal: 14, fontSize: 10.5 }}>
+                                {rupees(functionTotal(f))}
                               </Text>
-                              <Text style={{ fontSize: 8, color: c.gold }}>{l.quantity} {unitOf(l)}</Text>
                             </View>
+                            {lastFunction ? <Text style={s.note}>NOTE: Images are for reference only. Actual products may vary slightly in colour, texture &amp; finish.</Text> : null}
                           </View>
-                        );
-                      })}
-                    </View>
-                  </View>
-                ))}
-                <View style={{ alignSelf: "flex-end", marginTop: 8, flexDirection: "row", borderWidth: 1, borderColor: c.border }} wrap={false}>
-                  <Text style={{ paddingVertical: 6, paddingHorizontal: 12, fontSize: 8.5, fontWeight: 600 }}>{f.name.toUpperCase()} TOTAL</Text>
-                  <Text style={{ backgroundColor: c.gold, color: "#ffffff", fontWeight: 700, paddingVertical: 6, paddingHorizontal: 14, fontSize: 10.5 }}>
-                    {rupees(functionTotal(f))}
-                  </Text>
-                </View>
-              </View>
-            ))}
-            <Text style={s.note}>NOTE: Images are for reference only. Actual products may vary slightly in colour, texture &amp; finish.</Text>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </>
+              ));
+            })}
           </View>
           <Footer s={s} company={co} />
         </Page>
@@ -837,7 +905,7 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
       <Page size="A4" style={s.page}>
         <Header s={s} doc={doc} title="TERMS, PAYMENT & CONFIRMATION" subtitle={`Quotation No. : ${doc.number}`} meta={metaEvent} />
         <View style={s.body}>
-          <View style={[s.pair, { marginTop: -4 }]} wrap={false}>
+          <View style={[s.pair, { marginTop: -4 }]} wrap={functions.length > 14}>
             <View style={s.panel}>
               <Text style={s.panelHead}>PAYMENT DETAILS</Text>
               <View style={[s.panelBody, { flexDirection: "row" }]}>
@@ -917,12 +985,12 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
           </View>
 
           {doc.policies.length > 0 ? (
-            <>
+            <View wrap={false}>
               <Text style={[s.sectionTitle, { textAlign: "center", marginTop: 10, marginBottom: 3 }]}>TERMS &amp; CONDITIONS</Text>
               <Text style={[s.termText, { textAlign: "center" }]}>
                 This quotation is subject to our {doc.policies.join(", ")}. The full text is on the pages that follow.
               </Text>
-            </>
+            </View>
           ) : null}
 
           <View style={s.notes} wrap={false}>
@@ -955,23 +1023,35 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
         <Page size="A4" style={s.page}>
           <Header s={s} doc={doc} title="POLICIES" subtitle={`Quotation No. : ${doc.number}`} meta={metaEvent} />
           <View style={s.body}>
-            {doc.policyTexts.map((policy) => (
-              <View key={`${policy.title}-${policy.version}`} style={{ marginBottom: 14 }}>
-                <View minPresenceAhead={60}>
-                  <Text style={{ fontFamily: "Playfair Display", fontWeight: 700, color: c.gold, fontSize: 13 }}>{policy.title}</Text>
-                  <Text style={[s.muted, { fontSize: 7.5, marginTop: 2, marginBottom: 6 }]}>Version {policy.version}</Text>
-                </View>
-                {policy.body
-                  .split(/\n{2,}/)
-                  .map((paragraph) => paragraph.trim())
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <Text key={index} style={{ fontSize: 8.5, lineHeight: 1.45, marginBottom: 5 }}>
+            {doc.policyTexts.map((policy) => {
+              const paragraphs = policy.body
+                .split(/\n{2,}/)
+                .map((paragraph) => paragraph.trim())
+                .filter(Boolean);
+              // A very long first paragraph is cut at a sentence, so the heading still has text to travel with.
+              if (paragraphs[0] && paragraphs[0].length > 900) {
+                const stop = paragraphs[0].lastIndexOf(". ", 600);
+                const cut = stop > 0 ? stop + 1 : paragraphs[0].lastIndexOf(" ", 600);
+                if (cut > 0) paragraphs.splice(0, 1, paragraphs[0].slice(0, cut), paragraphs[0].slice(cut).trim());
+              }
+              const [first, ...rest] = paragraphs;
+              const text = { fontSize: 8.5, lineHeight: 1.45, marginBottom: 5 };
+              return (
+                <View key={`${policy.title}-${policy.version}`} style={{ marginBottom: 14 }}>
+                  {/* Heading, version and first paragraph move to the next page together. */}
+                  <View wrap={(first?.length ?? 0) > 2500}>
+                    <Text style={{ fontFamily: "Playfair Display", fontWeight: 700, color: c.gold, fontSize: 13 }}>{policy.title}</Text>
+                    <Text style={[s.muted, { fontSize: 7.5, marginTop: 2, marginBottom: 6 }]}>Version {policy.version}</Text>
+                    {first ? <Text style={text}>{first}</Text> : null}
+                  </View>
+                  {rest.map((paragraph, index) => (
+                    <Text key={index} style={text}>
                       {paragraph}
                     </Text>
                   ))}
-              </View>
-            ))}
+                </View>
+              );
+            })}
           </View>
           <Footer s={s} company={co} />
         </Page>
