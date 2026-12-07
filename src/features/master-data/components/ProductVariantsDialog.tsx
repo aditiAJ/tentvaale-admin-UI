@@ -3,7 +3,11 @@
 import { FadeImg } from "@/components/ui/fade-img";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
-import { getProduct } from "@/features/master-data/api";
+import Link from "next/link";
+import { getProduct, listSupplierLinks, listSuppliers, masterDataKeys } from "@/features/master-data/api";
+import { SkuThumb } from "@/features/master-data/components/SkuThumb";
+import { supplierHref } from "@/features/master-data/components/SuppliersPage";
+import { skuImage } from "@/features/master-data/variants";
 import type { ProductVariantView, ProductView } from "@/features/master-data/types";
 import { formatMoney } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +43,7 @@ function StockPill({ stock }: { stock: number }) {
 }
 
 function Row({
+  image,
   name,
   sku,
   stock,
@@ -47,6 +52,7 @@ function Row({
   off,
   maxOrderable,
 }: {
+  image: string | null;
   name: string;
   sku?: string;
   stock: number;
@@ -58,7 +64,8 @@ function Row({
   return (
     <li className={`rounded-lg border border-border bg-background px-3 py-2.5 ${off ? "opacity-60" : ""}`}>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <SkuThumb src={image} className="size-12" />
+        <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <span className="truncate">{name}</span>
             {off ? <Badge>Off</Badge> : null}
@@ -108,6 +115,12 @@ export function ProductVariantsDialog({
     gcTime: 0,
   });
   const product = full.data ?? row;
+  const suppliers = useQuery({ queryKey: masterDataKeys.suppliers, queryFn: ({ signal }) => listSuppliers(signal) });
+  const links = useQuery({ queryKey: masterDataKeys.supplierLinks, queryFn: ({ signal }) => listSupplierLinks(signal) });
+  const supplied = (suppliers.data ?? []).flatMap((supplier) => {
+    const skus = (links.data ?? []).filter((link) => link.productId === row.id && link.supplierId === supplier.id);
+    return skus.length ? [{ supplier, skus }] : [];
+  });
   const list = realVariants(product);
   const images = (product.media ?? []).filter((item) => item.kind === "IMAGE" && item.url);
   const video = videoOf(product.media);
@@ -188,6 +201,39 @@ export function ProductVariantsDialog({
           ) : null}
         </div>
 
+        {supplied.length ? (
+          <section aria-label="Suppliers">
+            <h3 className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-primary uppercase">Suppliers</h3>
+            <ul className="max-h-48 space-y-2 overflow-y-auto">
+              {supplied.map(({ supplier, skus }) => (
+                <li key={supplier.id} className="rounded-lg border border-border px-3 py-2">
+                  <p className="flex items-center gap-2 text-sm">
+                    <Link href={supplierHref(supplier.id)} className="font-medium hover:underline">
+                      {supplier.name}
+                    </Link>
+                    {!supplier.active ? <Badge>Inactive</Badge> : null}
+                  </p>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {skus.map((link) => (
+                      <li key={link.variantId} className="flex items-center gap-2 rounded-md bg-muted/50 py-1 pr-2.5 pl-1">
+                        <SkuThumb src={skuImage(product, link.variantId)} className="size-8" />
+                        <span className="text-[0.7rem] leading-tight">
+                          <span className="block font-mono">
+                            {product.variants.find((v) => v.id === link.variantId)?.sku || product.sku}
+                          </span>
+                          <span className="block text-muted-foreground tabular">
+                            {link.quantity ? `${link.quantity} available` : "Quantity not set"}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         {list.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
             No variants. This product rents as one item.
@@ -203,6 +249,7 @@ export function ProductVariantsDialog({
                     .map((variant) => (
                       <Row
                         key={variant.id}
+                        image={skuImage(product, variant.id)}
                         name={variant.name}
                         sku={variant.sku}
                         stock={variant.stock}

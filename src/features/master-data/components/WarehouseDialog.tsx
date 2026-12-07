@@ -2,7 +2,7 @@
 
 import { useCan } from "@/features/auth";
 import { useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,8 +18,9 @@ import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { ActiveToggle } from "@/features/master-data/components/ActiveToggle";
 import { PlaceSearch } from "@/components/ui/place-search";
+import { PinPicker } from "@/components/ui/pin-picker";
 import { StateSelect, initialState } from "@/components/ui/state-select";
-import { MAPS_KEY, cityOf, detailsOf, type Place } from "@/lib/maps";
+import { MAPS_KEY, cityOf, detailsOf, parsePoint, type Place } from "@/lib/maps";
 import { matchState } from "@/lib/indian-states";
 
 const FORM_ID = "warehouse-form";
@@ -35,6 +36,11 @@ const schema = z.object({
   // Optional. Only ever set from the list (or by a map pick), so it is a canonical name or empty; an old saved value
   // nobody can read is shown with a note and left alone unless it is changed or cleared.
   state: z.string().trim(),
+  // The exact spot, as coordinates or a Google Maps link. It is what the delivery challan's map link opens.
+  point: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || parsePoint(v) !== null, "Paste coordinates like 22.3072, 73.1812 or a full Google Maps link (not a short one)"),
   // Optional: left blank, a new warehouse gets the next WHnnn and an edit keeps its code.
   code: z
     .string()
@@ -86,6 +92,10 @@ export function WarehouseDialog({
       address: existing?.address ?? "",
       city: existing?.city ?? "",
       state: initialState(existing?.location?.state),
+      point:
+        existing?.location?.latitude != null && existing.location.longitude != null
+          ? `${existing.location.latitude}, ${existing.location.longitude}`
+          : "",
       code: existing?.code ?? "",
       contactPerson: existing?.contactPerson ?? "",
       contactNumber: existing?.contactNumber ?? "",
@@ -94,11 +104,17 @@ export function WarehouseDialog({
     },
   });
 
+  const point = parsePoint(useWatch({ control, name: "point" }) ?? "");
+
   // A picked place fills the address and city; the rest of what Google knew is saved with the warehouse.
   function fillFrom(place: Place) {
     const address = place.formattedAddress ?? place.displayName;
     if (!address) return;
     pickedRef.current = detailsOf(place);
+    const { latitude, longitude } = pickedRef.current;
+    if (latitude != null && longitude != null) {
+      setValue("point", `${latitude.toFixed(7)}, ${longitude.toFixed(7)}`, { shouldValidate: true, shouldDirty: true });
+    }
     setValue("address", address.slice(0, 250), { shouldValidate: true, shouldDirty: true });
     // Google's name for the state, in the list's spelling; one that is not a state of India leaves the selector empty to be chosen.
     setValue("state", matchState(pickedRef.current.state)?.name ?? "", { shouldValidate: true, shouldDirty: true });
@@ -107,15 +123,16 @@ export function WarehouseDialog({
   }
 
   const mutation = useMutation({
-    mutationFn: ({ values, stateChanged }: { values: FormValues; stateChanged: boolean }) => {
-      const { state, ...fields } = values;
+    mutationFn: ({ values, stateChanged, pointChanged }: { values: FormValues; stateChanged: boolean; pointChanged: boolean }) => {
+      const { state, point: pin, ...fields } = values;
+      const spot = parsePoint(pin);
       // A disabled code input still sits in the form values; do not send an unchanged, locked one.
       const request = { ...fields, code: codeLocked || !values.code ? undefined : values.code };
-      // A location is sent only when something about it changed (a picked place, or the state), and it replaces the
-      // stored one whole: so it starts from the picked place, else the stored one, with the state as chosen.
+      // A location is sent only when something about it changed (a picked place, the pin or the state), and it replaces
+      // the stored one whole: so it starts from the picked place, else the stored one, with the pin and state as shown.
       const location: WarehouseLocationRequest | undefined =
-        pickedRef.current || stateChanged || (!existing && state)
-          ? { ...(pickedRef.current ?? existing?.location), state: state || undefined }
+        pickedRef.current || stateChanged || pointChanged || (!existing && (state || spot))
+          ? { ...(pickedRef.current ?? existing?.location), latitude: spot?.latitude, longitude: spot?.longitude, state: state || undefined }
           : undefined;
       return existing ? updateWarehouse(existing.id, { ...request, location }) : createWarehouse({ ...request, location });
     },
@@ -154,7 +171,7 @@ export function WarehouseDialog({
         noValidate
         onSubmit={handleSubmit((values) => {
           setFormError(null);
-          mutation.mutate({ values, stateChanged: Boolean(dirtyFields.state) });
+          mutation.mutate({ values, stateChanged: Boolean(dirtyFields.state), pointChanged: Boolean(dirtyFields.point) });
         })}
       >
         {formError ? <Alert tone="error" title={formError} /> : null}
@@ -184,6 +201,30 @@ export function WarehouseDialog({
             />
           )}
         </Field>
+
+        <PinPicker
+          value={point}
+          onPick={(spot) => setValue("point", `${spot.latitude}, ${spot.longitude}`, { shouldValidate: true, shouldDirty: true })}
+        />
+        <Field
+          label="Exact map pin"
+          error={errors.point?.message}
+          hint="Set by the map above. You can also paste coordinates or a full Google Maps link."
+        >
+          {(props) => <Input {...props} {...register("point")} placeholder="22.3072, 73.1812" />}
+        </Field>
+        {point ? (
+          <a
+            href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`}
+            target="_blank"
+            rel="noreferrer"
+            className="-mt-2 inline-block text-xs font-medium text-primary hover:underline"
+          >
+            Check this pin on Google Maps
+          </a>
+        ) : (
+          <p className="-mt-2 text-xs text-muted-foreground">Without a pin, the challan only searches for the written address.</p>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="City" required error={errors.city?.message}>

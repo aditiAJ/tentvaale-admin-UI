@@ -2,10 +2,10 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
-  ChevronRight,
   Mail,
   MessageCircle,
   Pencil,
@@ -13,10 +13,12 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { listSuppliers, masterDataKeys } from "@/features/master-data/api";
+import { listProducts, listSupplierLinks, listSuppliers, masterDataKeys } from "@/features/master-data/api";
 import type { SupplierView } from "@/features/master-data/types";
 import { SupplierDialog } from "@/features/master-data/components/SupplierDialog";
 import { SupplierDetail } from "@/features/master-data/components/SupplierDetail";
+import { SkuThumb } from "@/features/master-data/components/SkuThumb";
+import { skuImage } from "@/features/master-data/variants";
 import { telUrl, whatsappUrl } from "@/features/master-data/supplierUtils";
 import { useCan } from "@/features/auth";
 import { PageHeader } from "@/components/page-header";
@@ -44,7 +46,8 @@ export function SuppliersPage({ selectedId }: { selectedId?: string }) {
 }
 
 type Status = "all" | "active" | "inactive";
-type SortKey = "name" | "location" | "leadTime" | "products" | "units";
+type SortKey = "name" | "location" | "leadTime" | "products";
+/** "products" is sorted by what is tagged, which the list row does not carry. */
 
 const STATUSES: { id: Status; label: string }[] = [
   { id: "all", label: "All" },
@@ -69,21 +72,32 @@ function matches(supplier: SupplierView, term: string): boolean {
   return digits.length >= 3 && (supplier.phone ?? "").replace(/\D/g, "").includes(digits);
 }
 
-const COMPARE: Record<SortKey, (a: SupplierView, b: SupplierView) => number> = {
+const COMPARE: Record<Exclude<SortKey, "products">, (a: SupplierView, b: SupplierView) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
   location: (a, b) =>
     `${a.state ?? "~"} ${a.city ?? ""}`.localeCompare(`${b.state ?? "~"} ${b.city ?? ""}`),
   // A supplier with no lead time known sorts after the ones that have one.
   leadTime: (a, b) => (a.leadTimeDays ?? Infinity) - (b.leadTimeDays ?? Infinity),
-  products: (a, b) => a.productCount - b.productCount,
-  units: (a, b) => a.totalUnits - b.totalUnits,
 };
 
 const dash = <span className="text-muted-foreground">—</span>;
 
+/** How many products a row shows before "+n more". */
+const SHOWN = 2;
+
+/** One tagged product of a supplier, its variants added up. */
+interface Tagged {
+  productId: string;
+  /** The first tagged SKU, for the picture. */
+  variantId: string | null;
+  skus: number;
+  quantity: number;
+}
+
 function SupplierList() {
   const canAdd = useCan("SUPPLIER_ADD");
   const canEdit = useCan("SUPPLIER_EDIT");
+  const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<SupplierView | null>(null);
   const [search, setSearch] = useState("");
@@ -97,6 +111,20 @@ function SupplierList() {
     queryFn: ({ signal }) => listSuppliers(signal),
   });
 
+  const links = useQuery({ queryKey: masterDataKeys.supplierLinks, queryFn: ({ signal }) => listSupplierLinks(signal) });
+  const products = useQuery({ queryKey: masterDataKeys.products, queryFn: ({ signal }) => listProducts(signal) });
+  const productById = useMemo(() => new Map((products.data ?? []).map((p) => [p.id, p])), [products.data]);
+  const tagged = useMemo(() => {
+    const bySupplier = new Map<string, Map<string, Tagged>>();
+    for (const { supplierId, productId, variantId, quantity } of links.data ?? []) {
+      const mine = bySupplier.get(supplierId) ?? new Map<string, Tagged>();
+      const seen = mine.get(productId) ?? { productId, variantId, skus: 0, quantity: 0 };
+      mine.set(productId, { ...seen, skus: seen.skus + 1, quantity: seen.quantity + quantity });
+      bySupplier.set(supplierId, mine);
+    }
+    return bySupplier;
+  }, [links.data]);
+
   const deferredSearch = useDeferredValue(search);
   const all = useMemo(() => data ?? [], [data]);
 
@@ -108,11 +136,14 @@ function SupplierList() {
 
   const visible = useMemo(() => {
     const term = deferredSearch.trim().toLowerCase();
-    const compare = COMPARE[sort.key];
+    const compare =
+      sort.key === "products"
+        ? (a: SupplierView, b: SupplierView) => (tagged.get(a.id)?.size ?? 0) - (tagged.get(b.id)?.size ?? 0)
+        : COMPARE[sort.key];
     return all
       .filter((s) => (status === "all" || (status === "active") === s.active) && (!term || matches(s, term)))
       .sort((a, b) => (sort.descending ? -compare(a, b) : compare(a, b)) || a.name.localeCompare(b.name));
-  }, [all, deferredSearch, status, sort]);
+  }, [all, deferredSearch, status, sort, tagged]);
 
   const rows = paginate(visible, page, pageSize);
   const filtering = search.trim() !== "" || status !== "all";
@@ -183,23 +214,32 @@ function SupplierList() {
                 <SortHeader label="Supplier" column="name" sort={sort} onSort={onSort} />
                 <TH>Contact</TH>
                 <SortHeader label="Location" column="location" sort={sort} onSort={onSort} />
-                <SortHeader label="Lead time" column="leadTime" sort={sort} onSort={onSort} className="text-right" />
-                <SortHeader label="Products" column="products" sort={sort} onSort={onSort} className="text-right" />
-                <SortHeader label="Units" column="units" sort={sort} onSort={onSort} className="text-right" />
+                <SortHeader label="Lead time" column="leadTime" sort={sort} onSort={onSort} />
+                <SortHeader label="Products" column="products" sort={sort} onSort={onSort} />
                 <TH className="text-right">
                   <span className="sr-only">Actions</span>
                 </TH>
               </tr>
             </THead>
             <TBody>
-              {isPending ? <TableSkeleton columns={7} /> : null}
+              {isPending ? <TableSkeleton columns={6} /> : null}
 
               {!isPending
                 ? rows.map((supplier) => {
                     const call = telUrl(supplier.phone);
                     const chat = whatsappUrl(supplier.phone);
+                    const mine = [...(tagged.get(supplier.id)?.values() ?? [])];
                     return (
-                      <TR key={supplier.id} className={cn(!supplier.active && "text-muted-foreground")}>
+                      // The whole row opens the supplier; its links and buttons keep their own action, and the name link
+                      // is the way in from the keyboard.
+                      <TR
+                        key={supplier.id}
+                        className={cn("cursor-pointer", !supplier.active && "text-muted-foreground")}
+                        onClick={(event) => {
+                          if ((event.target as HTMLElement).closest("a, button") || window.getSelection()?.toString()) return;
+                          router.push(supplierHref(supplier.id));
+                        }}
+                      >
                         <TD>
                           <Link
                             href={supplierHref(supplier.id)}
@@ -263,18 +303,56 @@ function SupplierList() {
                             ? [supplier.city, supplier.state].filter(Boolean).join(", ")
                             : dash}
                         </TD>
-                        <TD className="tabular text-right">
+                        <TD className="tabular whitespace-nowrap">
                           {supplier.leadTimeDays == null
                             ? dash
                             : supplier.leadTimeDays === 0
                               ? "Same day"
                               : `${supplier.leadTimeDays} ${supplier.leadTimeDays === 1 ? "day" : "days"}`}
                         </TD>
-                        <TD className="tabular text-right">
-                          {supplier.productCount ? formatCount(supplier.productCount) : dash}
-                        </TD>
-                        <TD className="tabular text-right">
-                          {supplier.totalUnits ? formatCount(supplier.totalUnits) : dash}
+                        <TD>
+                          <div className="flex items-center gap-2">
+                            {mine.slice(0, SHOWN).map((entry) => {
+                              const product = productById.get(entry.productId);
+                              return (
+                                <Link
+                                  key={entry.productId}
+                                  href={supplierHref(supplier.id)}
+                                  title={product?.name}
+                                  className="flex w-52 shrink-0 items-center gap-2 rounded-lg border border-border bg-background p-1.5 transition-colors hover:border-primary"
+                                >
+                                  <SkuThumb src={skuImage(product, entry.variantId)} className="size-11" />
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-xs font-medium text-foreground">
+                                      {product?.name ?? "Inactive product"}
+                                    </span>
+                                    <span className="block truncate font-mono text-[0.65rem] text-muted-foreground">
+                                      {entry.skus > 1
+                                        ? `${entry.skus} variants`
+                                        : (product?.variants.find((v) => v.id === entry.variantId)?.sku ?? product?.sku)}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        "tabular block text-[0.7rem]",
+                                        entry.quantity ? "text-[var(--success)]" : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {entry.quantity ? `${formatCount(entry.quantity)} available` : "Quantity not set"}
+                                    </span>
+                                  </span>
+                                </Link>
+                              );
+                            })}
+                            {mine.length > SHOWN ? (
+                              <Link
+                                href={supplierHref(supplier.id)}
+                                className="text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground"
+                              >
+                                +{mine.length - SHOWN} more
+                              </Link>
+                            ) : null}
+                            {mine.length ? null : dash}
+                          </div>
                         </TD>
                         <TD>
                           <div className="flex justify-end gap-1">
@@ -289,14 +367,6 @@ function SupplierList() {
                                 <Pencil />
                               </Button>
                             ) : null}
-                            <Link
-                              href={supplierHref(supplier.id)}
-                              aria-label={`Open ${supplier.name}`}
-                              title="Open"
-                              className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            >
-                              <ChevronRight className="size-4" />
-                            </Link>
                           </div>
                         </TD>
                       </TR>

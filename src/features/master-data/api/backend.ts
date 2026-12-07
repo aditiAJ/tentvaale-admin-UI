@@ -38,6 +38,7 @@ import type {
   SetSupplierStockRequest,
   SubCategoryView,
   SupplierRequest,
+  SupplierLinkView,
   SupplierStockHistoryView,
   SupplierStockView,
   SupplierView,
@@ -1266,6 +1267,24 @@ export async function setSupplierStockBulk(
     body: { lines: lines.map(supplierStockBody), reason: reason || undefined },
   });
   return saved.map(supplierStockFromWire);
+}
+
+export async function listSupplierLinks(signal?: AbortSignal): Promise<SupplierLinkView[]> {
+  const rows = await apiFetch<
+    { supplierId: number; productId: number; variantId?: number | null; quantity: number }[]
+  >(`${BASE}/supplier-links`, { signal });
+  return rows.map((row) => ({
+    supplierId: String(row.supplierId),
+    productId: String(row.productId),
+    variantId: row.variantId == null ? null : String(row.variantId),
+    quantity: row.quantity,
+  }));
+}
+
+export async function removeSupplierStock(supplierId: string, productId: string, variantId: string | null): Promise<void> {
+  const params = new URLSearchParams({ productId });
+  if (variantId) params.set("variantId", variantId);
+  await apiFetch<void>(`${BASE}/suppliers/${supplierId}/stock?${params}`, { method: "DELETE" });
 }
 
 export async function listSupplierStockHistory(

@@ -37,17 +37,46 @@ interface PlacesLibrary {
   AutocompleteSessionToken: new () => unknown;
 }
 
+type LatLng = { lat: number; lng: number };
+type EventPoint = { latLng?: { lat(): number; lng(): number } | null };
+
+export interface MapView {
+  setCenter(p: LatLng): void;
+  setZoom(z: number): void;
+  addListener(event: "click", handler: (e: EventPoint) => void): void;
+}
+
+export interface MapMarker {
+  setPosition(p: LatLng): void;
+  setVisible(visible: boolean): void;
+  addListener(event: "dragend", handler: (e: EventPoint) => void): void;
+}
+
+interface MapsLibrary {
+  Map: new (el: HTMLElement, options: { center: LatLng; zoom: number; streetViewControl: boolean; gestureHandling: string }) => MapView;
+}
+
+interface MarkerLibrary {
+  Marker: new (options: { position: LatLng; map: MapView; draggable: boolean; visible: boolean }) => MapMarker;
+}
+
+interface GoogleMaps {
+  importLibrary(name: "places"): Promise<PlacesLibrary>;
+  importLibrary(name: "maps"): Promise<MapsLibrary>;
+  importLibrary(name: "marker"): Promise<MarkerLibrary>;
+}
+
 declare global {
   interface Window {
-    google?: { maps?: { importLibrary(name: "places"): Promise<PlacesLibrary> } };
+    google?: { maps?: GoogleMaps };
   }
 }
 
 export const MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 
-let loading: Promise<PlacesLibrary> | null = null;
+let loading: Promise<GoogleMaps> | null = null;
 
-export function loadPlaces(): Promise<PlacesLibrary> {
+function loadMaps(): Promise<GoogleMaps> {
   if (typeof window === "undefined" || !MAPS_KEY) return Promise.reject(new Error("Maps is not configured"));
   loading ??= new Promise<void>((resolve, reject) => {
     if (window.google?.maps?.importLibrary) return resolve();
@@ -61,12 +90,45 @@ export function loadPlaces(): Promise<PlacesLibrary> {
     script.onerror = () => reject(new Error("Maps could not be loaded"));
     document.head.appendChild(script);
   })
-    .then(() => window.google!.maps!.importLibrary("places"))
+    .then(() => window.google!.maps!)
     .catch((error) => {
       loading = null;
       throw error;
     });
   return loading;
+}
+
+export const loadPlaces = () => loadMaps().then((maps) => maps.importLibrary("places"));
+
+/** The map and its marker, for picking a spot. */
+export async function loadMapKit() {
+  const maps = await loadMaps();
+  const [{ Map }, { Marker }] = await Promise.all([maps.importLibrary("maps"), maps.importLibrary("marker")]);
+  return { Map, Marker };
+}
+
+/**
+ * The exact point in what someone pasted: "22.3072, 73.1812" (what Google Maps copies on a right-click), or a full
+ * Google Maps link. Null when there is none, as in a short maps.app.goo.gl link, which only Google can open.
+ */
+export function parsePoint(text: string): { latitude: number; longitude: number } | null {
+  const number = String.raw`(-?\d{1,3}(?:\.\d+)?)`;
+  const comma = String.raw`\s*(?:,|%2C)\s*\+?`;
+  const patterns = [
+    // The pin itself, before the "@" in the same link, which is only where the map happened to be centred.
+    `!3d${number}!4d${number}`,
+    `[?&](?:q|query|ll|destination)=${number}${comma}${number}`,
+    `@${number},${number}`,
+    String.raw`^\s*\(?\s*` + number + String.raw`\s*,\s*` + number + String.raw`\s*\)?\s*$`,
+  ];
+  for (const pattern of patterns) {
+    const match = new RegExp(pattern).exec(text);
+    if (!match) continue;
+    const latitude = Number(Number(match[1]).toFixed(7));
+    const longitude = Number(Number(match[2]).toFixed(7));
+    if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) return { latitude, longitude };
+  }
+  return null;
 }
 
 /** The city of a place: its locality, else the district, else the state. */

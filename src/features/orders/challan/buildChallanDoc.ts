@@ -3,6 +3,8 @@ import type { DispatchDetails } from "@/features/quotations/types";
 import { loadImageData, loadLivePictures, loadMarkData } from "@/features/quotations/components/pdfAssets";
 import { getCustomer, listProducts, listWarehouses } from "@/features/master-data/api";
 import { vehicleTypeLabel } from "@/features/master-data/trucks";
+import { pickPlan } from "@/features/orders/dispatch/pickPlan";
+import { mapLink } from "@/features/quotations/components/QuotationParts";
 import { formatEventDate } from "@/features/orders/display";
 import { vehicleLine, type Challan } from "@/features/orders/challans/api";
 import type { OrderView } from "@/features/orders/types";
@@ -49,7 +51,34 @@ export async function buildChallanDoc(
         const [name, variant] = splitName(s.name);
         return { name, variant: s.colour ? `Colour: ${s.colour}` : variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image, set: s.set };
       });
-  const warehouses = challan ? await listWarehouses().catch(() => []) : [];
+
+  // Where the goods are picked up: a truck's own lines name the warehouses; the whole order's are the ones the
+  // dispatch list would pick from.
+  const warehouses = await listWarehouses().catch(() => []);
+  const picked = challan
+    ? challan.lines.flatMap((l) => (l.warehouseId != null ? [[l.warehouseId, l.warehouseName] as const] : []))
+    : (
+        await pickPlan(
+          sources.flatMap((s) => (s.productId !== null ? [{ productId: s.productId, variantId: s.variantId, quantity: s.quantity }] : [])),
+        ).catch(() => [])
+      ).flatMap((line) => line.sources.map((s) => [s.warehouseId, s.warehouseName] as const));
+  const pickups = [...new Map(picked).entries()].map(([id, name]) => {
+    const w = warehouses.find((candidate) => candidate.id === String(id));
+    const address = [w?.address, w?.city].filter(Boolean).join(", ") || null;
+    // The place picked when the warehouse was saved; without one, Maps searches for the address as written.
+    const point = { latitude: w?.location?.latitude, longitude: w?.location?.longitude };
+    const exact = point.latitude != null && point.longitude != null;
+    return { name: name ?? w?.name ?? "Warehouse", address, map: exact || address ? mapLink({ text: address ?? "", ...point }) : null };
+  });
+
+  // Where it is delivered: the truck's drop, else the event venue, else the customer's address. The venue's exact
+  // point is used only when the place asked for is the venue itself.
+  const venueText = quotation?.venue?.text ?? null;
+  const address = [customer?.addressLine, customer?.state, customer?.postalCode].filter(Boolean).join(", ") || null;
+  const destination = challan?.dropAddress || venueText || address;
+  const dropMap = !destination
+    ? null
+    : mapLink(destination === venueText && quotation?.venue ? quotation.venue : { text: destination });
 
   // Only the pictures that will be printed are loaded.
   const urls = [...new Set(entries.map((e) => e.image).filter((u): u is string => Boolean(u)))];
@@ -70,10 +99,12 @@ export async function buildChallanDoc(
       name: order.customerName,
       phone: customer?.phone ?? null,
       email: order.customerEmail ?? customer?.email ?? null,
-      address: [customer?.addressLine, customer?.state, customer?.postalCode].filter(Boolean).join(", ") || null,
+      address,
       gstin: customer?.gstin ?? null,
     },
     entries,
+    pickups,
+    dropMap,
     company: await docCompany(company, wordmark),
     images,
     picturesMissing: urls.length - Object.keys(images).length,
@@ -82,12 +113,6 @@ export async function buildChallanDoc(
           number: challan.challanNumber,
           vehicle: vehicleLine(challan, vehicleTypeLabel),
           driver: [challan.driverName, challan.driverPhone].filter(Boolean).join(" · ") || null,
-          pickups: [...new Map(challan.lines.filter((l) => l.warehouseId != null).map((l) => [l.warehouseId, l.warehouseName])).entries()].map(
-            ([id, name]) => {
-              const w = warehouses.find((candidate) => candidate.id === String(id));
-              return { name: name ?? w?.name ?? "Warehouse", address: [w?.address, w?.city].filter(Boolean).join(", ") || null };
-            },
-          ),
           drop: challan.dropAddress,
           leaves: challan.dispatchOn ? [formatEventDate(challan.dispatchOn), challan.dispatchTime].filter(Boolean).join(" · ") : null,
         }

@@ -31,6 +31,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { StateSelect, initialState } from "@/components/ui/state-select";
 import { PlaceSearch } from "@/components/ui/place-search";
+import { PinPicker } from "@/components/ui/pin-picker";
 import { isStateName, matchState } from "@/lib/indian-states";
 import { MAPS_KEY, cityOf, detailsOf, type Place } from "@/lib/maps";
 import { cn } from "@/lib/utils";
@@ -418,6 +419,15 @@ function CompanyTabs({ initial, tab }: { initial: CompanyProfile; tab: "profile"
           </Section>
 
           <Section title="Location" shownOn="not printed yet; kept for the map location of your business">
+            <PinPicker
+              value={
+                draft.latitude.trim() && draft.longitude.trim() && !coordsInvalid
+                  ? { latitude: Number(draft.latitude), longitude: Number(draft.longitude) }
+                  : null
+              }
+              onPick={(spot) => setDraft((d) => ({ ...d, latitude: String(spot.latitude), longitude: String(spot.longitude) }))}
+              disabled={!canWrite}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Latitude" error={coordsInvalid ? "Give both, within the valid range" : undefined}>{text("latitude", { inputMode: "decimal" })}</Field>
               <Field label="Longitude">{text("longitude", { inputMode: "decimal" })}</Field>

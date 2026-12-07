@@ -80,6 +80,7 @@ import type {
   PlannerProfileView,
   SetSupplierStockRequest,
   SupplierRequest,
+  SupplierLinkView,
   SupplierStockHistoryView,
   SupplierStockView,
   SupplierView,
@@ -594,6 +595,17 @@ export function setSupplierStockBulk(
   return backend.setSupplierStockBulk(supplierId, lines, reason);
 }
 
+/** Every supplier tag at once: which suppliers each product can come from. Never shown on the storefront. */
+export function listSupplierLinks(signal?: AbortSignal): Promise<SupplierLinkView[]> {
+  if (IS_MOCK) return Promise.resolve([]);
+  return backend.listSupplierLinks(signal);
+}
+
+export function removeSupplierStock(supplierId: string, productId: string, variantId: string | null): Promise<void> {
+  if (IS_MOCK) return Promise.reject(new ApiError(SUPPLIERS_NEED_BACKEND, 422));
+  return backend.removeSupplierStock(supplierId, productId, variantId);
+}
+
 /** Who changed what this supplier can provide, newest first (the latest 200). */
 export function listSupplierStockHistory(
   supplierId: string,
@@ -690,6 +702,7 @@ export const masterDataKeys = {
   paymentTerms: ["master-data", "payment-terms"] as const,
   // Nested under `suppliers`, so refreshing the list refreshes every supplier's stock too.
   supplierStock: (supplierId: string) => ["master-data", "suppliers", supplierId, "stock"] as const,
+  supplierLinks: ["master-data", "suppliers", "links"] as const,
   supplierStockHistory: (supplierId: string) =>
     ["master-data", "suppliers", supplierId, "stock-history"] as const,
 };
