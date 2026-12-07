@@ -41,12 +41,14 @@ interface Draft {
   key: string;
   fromPlaced: string;
   fromUnplaced: string;
+  /** For a paintable product: units of each colour, as typed. */
+  colours: Record<number, string>;
   /** Set once a box is typed in; an untouched line does not shout "enter how many" until Review is pressed. */
   touched: boolean;
 }
 
 const asCount = (value: string) => (value.trim() === "" ? 0 : Number(value));
-const newDraft = (key: string): Draft => ({ key, fromPlaced: "", fromUnplaced: "", touched: false });
+const newDraft = (key: string): Draft => ({ key, fromPlaced: "", fromUnplaced: "", colours: {}, touched: false });
 
 /** What is wrong with a line as typed, checked against what the warehouse can send now; null when fine. */
 function lineProblem(draft: Draft, stock: TransferableLine): string | null {
@@ -63,6 +65,16 @@ function lineProblem(draft: Draft, stock: TransferableLine): string | null {
   }
   if (placed > stock.movablePlaced) return `Only ${formatCount(stock.movablePlaced)} placed can move now.`;
   if (unplaced > stock.movableUnplaced) return `Only ${formatCount(stock.movableUnplaced)} unplaced can move now.`;
+  if (stock.paintable) {
+    for (const c of stock.colours) {
+      const n = asCount(draft.colours[c.colourId] ?? "");
+      if (!Number.isInteger(n) || n < 0 || n > c.quantity) return `Only ${formatCount(c.quantity)} ${c.name} are there.`;
+    }
+    const painted = stock.colours.reduce((sum, c) => sum + asCount(draft.colours[c.colourId] ?? ""), 0);
+    if (painted !== placed + unplaced) {
+      return `Say the colour of all ${formatCount(placed + unplaced)} units (${formatCount(painted)} given).`;
+    }
+  }
   return null;
 }
 
@@ -157,6 +169,11 @@ export function NewStockTransferPage({
       variantId: r.stock.variantId,
       fromPlaced: asCount(r.draft.fromPlaced),
       fromUnplaced: asCount(r.draft.fromUnplaced),
+      colours: r.stock.paintable
+        ? r.stock.colours
+            .map((c) => ({ colourId: c.colourId, quantity: asCount(r.draft.colours[c.colourId] ?? "") }))
+            .filter((c) => c.quantity > 0)
+        : undefined,
     })),
   });
 
@@ -553,7 +570,13 @@ function SelectedLine({
   const shared = s.movablePlaced + s.movableUnplaced > s.movableNow;
   const moveAll = () => {
     const placed = s.movablePlaced;
-    onChange({ fromPlaced: String(placed), fromUnplaced: String(Math.min(s.movableUnplaced, s.movableNow - placed)) });
+    onChange({
+      fromPlaced: String(placed),
+      fromUnplaced: String(Math.min(s.movableUnplaced, s.movableNow - placed)),
+      // Colours can be filled in only when everything moves; otherwise which colours stay is staff's call.
+      colours:
+        s.movableNow === s.owned ? Object.fromEntries(s.colours.map((c) => [c.colourId, String(c.quantity)])) : {},
+    });
   };
   const note = problem ?? (shared ? `Up to ${formatCount(s.movableNow)} in total from placed and unplaced${s.onRent > 0 ? `: ${formatCount(s.onRent)} are out on rent` : ""}.` : null);
 
@@ -630,10 +653,34 @@ function SelectedLine({
         </p>
       </div>
 
+      {s.paintable ? (
+        <div className="col-span-2 col-start-2 flex flex-wrap items-end gap-2 lg:col-span-6 lg:col-start-2">
+          <span className="pb-1.5 text-xs font-medium text-muted-foreground">Colours</span>
+          {s.colours.map((c) => (
+            <div key={c.colourId} className="w-28">
+              <span className="mb-0.5 block truncate text-[0.7rem] text-muted-foreground">{c.name}</span>
+              <span className="relative block">
+                <Input
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={draft.colours[c.colourId] ?? ""}
+                  onChange={(e) => onChange({ colours: { ...draft.colours, [c.colourId]: e.target.value } })}
+                  aria-label={`${c.name} units of ${name}, up to ${c.quantity}`}
+                  className="tabular h-8 pr-10 text-right"
+                />
+                <span className="tabular pointer-events-none absolute inset-y-0 right-2 flex items-center text-[0.7rem] text-muted-foreground">
+                  / {formatCount(c.quantity)}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       {note ? (
         <p
           className={cn(
-            "col-span-2 col-start-2 text-xs lg:col-span-6 lg:col-start-2 lg:row-start-2",
+            "col-span-2 col-start-2 text-xs lg:col-span-6 lg:col-start-2",
             problem ? "text-destructive" : "text-muted-foreground",
           )}
           role={problem ? "alert" : undefined}

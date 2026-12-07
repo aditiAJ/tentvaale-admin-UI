@@ -32,7 +32,8 @@ export async function buildChallanDoc(
         const product = line.productId != null ? String(line.productId) : null;
         return {
           name,
-          variant,
+          // A paintable item has no variants, so its colour takes that place.
+          variant: line.colour ? `Colour: ${line.colour}` : variant,
           remark: null,
           occasion: null,
           // What went: the loaded number once the truck was accepted.
@@ -46,7 +47,7 @@ export async function buildChallanDoc(
       })
     : sources.map((s) => {
         const [name, variant] = splitName(s.name);
-        return { name, variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image, set: s.set };
+        return { name, variant: s.colour ? `Colour: ${s.colour}` : variant, remark: s.remark, occasion: s.occasion, quantity: s.quantity, unit: s.unit, image: s.image, set: s.set };
       });
   const warehouses = challan ? await listWarehouses().catch(() => []) : [];
 

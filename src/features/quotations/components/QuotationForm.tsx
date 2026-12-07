@@ -6,12 +6,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListPlus, Loader2, Package, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeQuotationEventDate, createQuotation, quotationKeys, updateQuotation } from "@/features/quotations/api";
 import type { QuotationView } from "@/features/quotations/types";
 import { listCustomers, listProducts, masterDataKeys } from "@/features/master-data/api";
+import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
+import { paintMoney, repaintMessage } from "@/features/quotations/paint";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { choosableVariants } from "@/features/master-data/variants";
 import { useCan } from "@/features/auth";
@@ -119,6 +121,8 @@ const schema = z.object({
         functionKey: z.string(),
         // What the line is for; optional.
         remark: z.string().trim().max(300, "Maximum 300 characters"),
+        // The colour of a paintable product; "" for none. Required by the check on submit.
+        colourId: z.string(),
       }).superRefine((line, context) => {
         if (line.oneTime) {
           if (!line.oneTimeName) context.addIssue({ code: "custom", path: ["oneTimeName"], message: "Give the product a name" });
@@ -170,6 +174,7 @@ const emptyLine = () => ({
   oneTimeName: "",
   oneTimeRateType: "Qty" as const,
   remark: "",
+  colourId: "",
   functionKey: "",
 });
 
@@ -303,6 +308,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             oneTimeName: line.oneTime ? line.productName : "",
             oneTimeRateType: line.rateType ?? "Qty",
             remark: line.remark ?? "",
+            colourId: line.paint ? String(line.paint.colourId) : "",
             functionKey: functionKeyOf(line),
           })),
           functions: functionsOf(existing.lines),
@@ -455,6 +461,48 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     return rate * count * days;
   };
 
+  // A paintable product's palette and rate (ADR-019), read once for each product on the quotation.
+  const lineProducts = [...new Set(watchedLines.flatMap((line) => (!line.oneTime && line.productId ? [line.productId] : [])))];
+  const finishes = useQueries({
+    queries: lineProducts.map((productId) => ({
+      queryKey: finishKey(productId),
+      queryFn: ({ signal }: { signal: AbortSignal }) => getProductFinish(productId, signal),
+      enabled: !IS_MOCK,
+    })),
+  });
+  const finishOf = (productId: string | undefined) => (productId ? finishes[lineProducts.indexOf(productId)]?.data : undefined);
+
+  /** The saved paint of a line that is still the saved line of its product. */
+  const heldPaint = (line: { lineId?: string; productId?: string } | undefined) => {
+    const saved = line?.lineId ? storedLines.get(line.lineId) : undefined;
+    return saved && saved.productId === line?.productId ? (saved.paint ?? null) : null;
+  };
+
+  /**
+   * What a line can be painted: the product's colours (and the saved one, if it has since left the palette), the charge
+   * per unit of the one chosen, and whether one must be chosen. Null for a line that has no colour at all.
+   */
+  const paintFor = (line: FormInput["lines"][number] | undefined) => {
+    if (!line || line.oneTime || !line.productId) return null;
+    const finish = finishOf(line.productId);
+    const held = heldPaint(line);
+    const paintable = finish?.finishMode === "PAINTABLE";
+    if (!paintable && !held) return null;
+    const colours = (paintable ? finish.colours : []).map((c) => ({ id: String(c.colourId), name: c.name, rate: Number(c.repaintRate ?? finish?.repaintRate ?? 0) }));
+    if (held && !colours.some((c) => c.id === String(held.colourId))) colours.push({ id: String(held.colourId), name: held.colour, rate: Number(held.rate) });
+    // The saved colour keeps the rate it was quoted at; another colour is priced at today's.
+    const rate = held && line.colourId === String(held.colourId) ? Number(held.rate) : (colours.find((c) => c.id === line.colourId)?.rate ?? null);
+    // A line saved without a colour (quoted before the product became paintable) may stay as it is.
+    const required = paintable && !(line.lineId && !held && storedLines.get(line.lineId)?.productId === line.productId);
+    return { colours, rate, required };
+  };
+
+  const repaintCharge = (line: FormInput["lines"][number] | undefined) => {
+    const rate = paintFor(line)?.rate ?? null;
+    const count = Number(line?.quantity);
+    return rate !== null && Number.isInteger(count) && count > 0 ? Math.round(rate * count * 100) / 100 : 0;
+  };
+
   /** A side typed: both sides known gives the area, which goes into the line. */
   const changeSide = (
     id: string,
@@ -514,9 +562,11 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       ? Math.round(Math.max(itemsEstimate - bundleDiscounts, 0) * Math.min(watchedDiscount, 100)) / 100
       : watchedDiscount;
   // GST is charged on the items after discounts; delivery, transportation and installation are added after it and carry none.
+  // Repaint charges are never discounted and carry no GST: they are added beside the tax.
+  const repaintEstimate = watchedLines.reduce((running, line) => running + repaintCharge(line), 0);
   const taxable = Math.max(itemsEstimate - bundleDiscounts - discountEstimate, 0);
   const gst = gstOn(taxable, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
-  const estimate = taxable + (gst?.total ?? 0) + watchedDelivery + watchedTransportation + watchedInstallation;
+  const estimate = taxable + (gst?.total ?? 0) + repaintEstimate + watchedDelivery + watchedTransportation + watchedInstallation;
 
   // The Inventory column: each line's stock on the event date, asked for once typing has paused. A one-time line has no
   // stock and is always available; a line with no product yet, or a product with variants and none chosen, waits.
@@ -739,6 +789,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             oneTimeName: line.oneTime ? line.oneTimeName : undefined,
             oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
             remark: line.remark,
+            colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
           })),
         });
       }
@@ -757,7 +808,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         installationCharge: values.installationCharge,
         ...discountRequest(values),
         validUntil: values.validUntil,
-        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark, functionKey }, index]) => ({
+        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark, colourId, functionKey }, index]) => ({
           ...sidesFor(values.lines[index], index),
           ...functionFields(functionKey, values.functions),
           productId: oneTime ? "" : productId,
@@ -768,6 +819,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           oneTimeName: oneTime ? oneTimeName : undefined,
           oneTimeRateType: oneTime ? oneTimeRateType : undefined,
           remark,
+          colourId: !oneTime && colourId ? Number(colourId) : undefined,
         })),
       });
     },
@@ -810,7 +862,20 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         missingVariant = true;
       }
     });
-    if (missingVariant) return;
+    // A paintable product is rented in one of its colours.
+    let missingColour = false;
+    getValues("lines").forEach((line, index) => {
+      const paint = paintFor(line);
+      if (paint?.required && !line.colourId) {
+        setError(`lines.${index}.colourId`, { message: "Choose a colour" });
+        missingColour = true;
+      }
+    });
+    if (missingVariant || missingColour) return;
+    if (finishes.some((finish) => finish.isLoading)) {
+      setFormError("Paint colours are still loading; try again");
+      return;
+    }
     if (!customers.data) {
       setError("customerId", { message: "Customers are still loading; try again" });
       return;
@@ -831,6 +896,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     setValue(`lines.${index}.productId`, product.id, { shouldDirty: true, shouldValidate: true });
     setValue(`lines.${index}.lineId`, "");
     setValue(`lines.${index}.variantId`, "");
+    setValue(`lines.${index}.colourId`, "");
     setValue(`lines.${index}.unitRatePerDay`, String(quotedFor(product)), { shouldValidate: true });
     setValue(`lines.${index}.rateOverride`, false);
     // On to the line's quantity, the next thing to fill, once the dialog has gone.
@@ -1122,6 +1188,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 const rate = rateFor(line);
                 const rateType = rateTypeFor(line);
                 const priced = priceLine(line);
+                const paint = paintFor(line);
+                const repaint = repaintCharge(line);
                 // An area product is entered as length x width or as the area: each fills in the other.
                 const areaLine = rateType === "SqFt";
                 const fit = areaLine && line ? bestFit(Number(line.quantity)) : null;
@@ -1246,6 +1314,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                                 label: "Add one-time product",
                                 onSelect: (typed) => {
                                   setValue(`lines.${index}.oneTime`, true);
+                                  setValue(`lines.${index}.colourId`, "");
                                   setValue(`lines.${index}.oneTimeName`, typed);
                                   setValue(`lines.${index}.productId`, "");
                                   setValue(`lines.${index}.variantId`, "");
@@ -1274,6 +1343,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                               productField.onChange(productId);
                               setValue(`lines.${index}.lineId`, "");
                               setValue(`lines.${index}.variantId`, "");
+                              setValue(`lines.${index}.colourId`, "");
                               setValue(
                                 `lines.${index}.unitRatePerDay`,
                                 productsById.get(productId)
@@ -1344,6 +1414,33 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                               {rowErrors.variantId.message}
                             </p>
                           ) : null}
+                        </>
+                      ) : null}
+                      {paint ? (
+                        <>
+                          <Controller
+                            control={control}
+                            name={`lines.${index}.colourId`}
+                            render={({ field: colourField }) => (
+                              <Select
+                                value={colourField.value}
+                                onChange={(event) => colourField.onChange(event.target.value)}
+                                aria-label={`Colour for line ${index + 1}`}
+                                aria-invalid={Boolean(rowErrors?.colourId)}
+                                disabled={mutation.isPending}
+                                className="mt-1.5 min-w-52"
+                              >
+                                <option value="">{paint.required ? "Choose a colour" : "No repaint (as quoted)"}</option>
+                                {paint.colours.map((colour) => (
+                                  <option key={colour.id} value={colour.id}>
+                                    {colour.name}
+                                  </option>
+                                ))}
+                              </Select>
+                            )}
+                          />
+                          {rowErrors?.colourId ? <p className="mt-1 text-xs text-destructive">{rowErrors.colourId.message}</p> : null}
+                          {paint.rate !== null ? <p className="mt-1 max-w-72 text-xs text-muted-foreground">{repaintMessage(paint.rate)}</p> : null}
                         </>
                       ) : null}
                       <Input
@@ -1483,6 +1580,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
 
                     <TD className="tabular text-right align-top">
                       {priced !== null ? formatMoney({ amount: priced, currency: "INR" }) : "—"}
+                      {repaint > 0 ? <span className="block text-xs text-muted-foreground">+ {paintMoney(repaint)} repaint</span> : null}
                     </TD>
 
                     <TD className="pt-3.5 align-top">
@@ -1708,6 +1806,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                       : "Choose a customer for GST"}
               </p>
             )}
+            {repaintEstimate > 0 ? <EstimateRow label="Repaint charges (no discount, no GST)" amount={repaintEstimate} /> : null}
             {watchedDelivery + watchedTransportation + watchedInstallation > 0 ? (
               <EstimateRow label="Delivery & installation (no GST)" amount={watchedDelivery + watchedTransportation + watchedInstallation} />
             ) : null}

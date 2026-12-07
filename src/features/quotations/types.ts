@@ -1,5 +1,6 @@
 import type { Money } from "@/lib/money";
 import type { RateType } from "@/features/master-data/storefront";
+import type { LinePaint } from "@/features/quotations/paint";
 
 /**
  * Mirrors com.tentvaale.quotation.api.QuotationStatus.
@@ -56,6 +57,8 @@ export interface QuotationLineView {
   functionVenue?: string | null;
   /** What the line is for, in staff's words. */
   remark?: string | null;
+  /** Set on a paintable line: its colour and repaint charge. */
+  paint?: LinePaint | null;
   /** The sides an area (per sq ft) line was typed with, in feet; absent when only the area was typed. */
   lengthFt?: number | null;
   widthFt?: number | null;
@@ -140,6 +143,8 @@ export interface QuotationView {
   rejectedAt?: string | null;
   rejectionReason?: string | null;
   lines: QuotationLineView[];
+  /** Repaint charges together; no GST, so not part of the taxable amount. */
+  repaintAmount?: Money;
 }
 
 /** One requested line. Mirrors QuotationAdminController.LineRequest. */
@@ -157,6 +162,8 @@ export interface CreateQuotationLineRequest extends FunctionFields {
   oneTimeRateType?: RateType;
   /** What the line is for (a purpose or remark), up to 300 characters. */
   remark?: string;
+  /** The colour of a paintable product. */
+  colourId?: number;
   /** An area line's sides in feet, both or neither; they must make the quantity. */
   lengthFt?: number;
   widthFt?: number;
@@ -228,6 +235,8 @@ export interface UpdateQuotationLineRequest extends FunctionFields {
   oneTimeName?: string;
   oneTimeRateType?: RateType;
   remark?: string;
+  /** Left out, a kept line keeps its colour. */
+  colourId?: number;
   lengthFt?: number;
   widthFt?: number;
 }
@@ -277,6 +286,7 @@ export interface QuotationVersionView {
     quantity: number;
     rentalDays: number;
     lineTotal: Money;
+    paint?: LinePaint | null;
     bundleGroupId?: string | null;
     bundleName?: string | null;
     bundleDiscountPercent?: number | null;
@@ -308,6 +318,7 @@ export interface QuotationPlanItem {
   quantity: number;
   rentalDays: number;
   subEventIds: string[];
+  paint?: LinePaint | null;
 }
 
 /** The customer's plan behind a storefront quotation (the backend's PlanView, as far as staff read it). */
@@ -345,6 +356,8 @@ export type DispatchLine = Pick<
   setGroupId?: string | null;
   setName?: string | null;
   sets?: number | null;
+  /** A paintable line's colour, by name only: dispatch sees no charge. */
+  colour?: string | null;
 };
 
 /**

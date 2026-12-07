@@ -98,6 +98,12 @@ export function TransferLines({
             </Side>
           </div>
 
+          {line.colours.length ? (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Colours moved: {line.colours.map((c) => `${formatCount(c.quantity)} ${c.name}`).join(", ")}
+            </p>
+          ) : null}
+
           {line.takenFrom.length ? (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
               <span className="inline-flex items-center gap-1 text-muted-foreground">

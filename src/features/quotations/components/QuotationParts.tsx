@@ -4,6 +4,7 @@ import { Check, CalendarDays, Clock, ExternalLink, MapPin, Users, X } from "luci
 import type { QuotationLineView, QuotationPlan, QuotationStatus, QuotationVenue, QuotationView } from "@/features/quotations/types";
 import type { QuotationBucket } from "@/features/quotations/source";
 import { discountLabel } from "@/features/quotations/discount";
+import { paintMoney } from "@/features/quotations/paint";
 import { MediaThumb, useLineMedia } from "@/features/master-data";
 import { quantityLabel } from "@/features/master-data/storefront";
 import { formatMoney, type Money } from "@/lib/money";
@@ -209,6 +210,7 @@ export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
             : [{ label: `IGST (${tax.rate}%)`, value: formatMoney(tax.igst) }]),
         ]
       : [{ label: "GST", value: "Not set", muted: true }]),
+    ...(isPositive(q.repaintAmount) ? [{ label: "Repaint charges (no GST)", value: formatMoney(q.repaintAmount) }] : []),
     { label: "Total", value: formatMoney(q.totalAmount), strong: true },
     q.depositWaiver?.waived
       ? { label: "Security deposit", value: `Waived (${formatMoney(q.depositWaiver.amount)})`, muted: true }
@@ -328,6 +330,7 @@ function LineRows({
                       <span className="font-medium">{name}</span>
                       {variant ? <Badge className="ml-1.5 align-middle">{variant}</Badge> : null}
                       {line.oneTime ? <Badge className="ml-1.5 align-middle">One-time</Badge> : null}
+                      {line.paint ? <Badge className="ml-1.5 align-middle">{line.paint.colour}</Badge> : null}
                       {line.categoryName ? <span className="block text-xs text-muted-foreground">{line.categoryName}</span> : null}
                       {line.remark ? <span className="block text-xs italic text-muted-foreground">{line.remark}</span> : null}
                     </div>
@@ -339,7 +342,10 @@ function LineRows({
                 </TD>
                 <TD className="tabular text-right">{line.rentalDays}</TD>
                 <TD className="tabular text-right">{formatMoney(line.unitRatePerDay)}</TD>
-                <TD className="tabular text-right font-medium">{formatMoney(line.lineTotal)}</TD>
+                <TD className="tabular text-right font-medium">
+                  {formatMoney(line.lineTotal)}
+                  {line.paint ? <span className="block text-xs font-normal text-muted-foreground">+ {paintMoney(line.paint.amount)} repaint</span> : null}
+                </TD>
                 {stocks ? (
                   <TD>
                     <InventoryChip

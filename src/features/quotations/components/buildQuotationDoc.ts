@@ -1,6 +1,7 @@
 import { listPublishedPolicies, type CompanyProfile } from "@/features/settings/api";
 import type { QuotationView } from "@/features/quotations/types";
 import { discountLabel } from "@/features/quotations/discount";
+import { paintMoney, repaintMessage } from "@/features/quotations/paint";
 import { describeContents, rowsOf, setFigures } from "@/features/quotations/setRows";
 import type { DocFunction, DocLine, QuotationDoc } from "./QuotationDocument";
 import { loadImageData, loadMarkData, loadLivePictures, loadQrCodes } from "./pdfAssets";
@@ -58,6 +59,9 @@ export async function buildQuotationDoc(
       name,
       variant,
       remark: line.remark ?? null,
+      paint: line.paint
+        ? `Colour: ${line.paint.colour} (${paintMoney(line.paint.amount).replace(/\.00$/, "")} on this line). ${repaintMessage(line.paint.rate)}`
+        : null,
       quantity: line.quantity,
       rateType: line.rateType ?? null,
       days: line.rentalDays,
@@ -126,6 +130,7 @@ export async function buildQuotationDoc(
     bundleDiscounts: (q.bundleDiscounts ?? []).map((d) => ({ label: `${d.name} (${d.percent}% off)`, amount: amount(d.amount) })),
     discount: amount(q.discountAmount),
     discountLabel: discountLabel(q.discountType, q.discountPercent),
+    repaint: amount(q.repaintAmount),
     taxable: tax ? amount(tax.taxableAmount) : null,
     taxes: !tax
       ? []

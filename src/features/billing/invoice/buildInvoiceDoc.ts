@@ -60,6 +60,7 @@ export interface InvoiceBody {
     itemsTotal: number;
     discounts: number;
     rentalCharges: number;
+    repaintCharges?: number | null;
     taxRate?: number | null;
     halfRate?: number | null;
     intraState?: boolean;
@@ -153,6 +154,7 @@ export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc
       discounts: sm.discounts,
       itemsTotal: sm.itemsTotal,
       rentalCharges: sm.rentalCharges,
+      repaintCharges: sm.repaintCharges ?? null,
       taxRate: sm.taxRate ?? null,
       halfRate: sm.halfRate ?? null,
       intraState: sm.intraState ?? true,

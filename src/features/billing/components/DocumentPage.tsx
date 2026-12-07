@@ -156,6 +156,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
             <Row label={`CGST (${b.tax ? b.tax.rate / 2 : 0}%)`} value={inr(b.tax?.cgst)} show={!!b.tax && b.tax.intraState} />
             <Row label={`SGST (${b.tax ? b.tax.rate / 2 : 0}%)`} value={inr(b.tax?.sgst)} show={!!b.tax && b.tax.intraState} />
             <Row label={`IGST (${b.tax?.rate ?? 0}%)`} value={inr(b.tax?.igst)} show={!!b.tax && !b.tax.intraState} />
+            <Row label="Repaint charges (no GST)" value={inr(b.repaintCharges)} show={!!b.repaintCharges} />
             <Row label="Delivery" value={inr(b.delivery)} show={!!b.delivery} />
             <Row label="Total" value={inr(b.total)} strong show />
             <Row label="Credit notes applied" value={`− ${inr(b.creditNotesApplied)}`} show={!!b.creditNotesApplied} />

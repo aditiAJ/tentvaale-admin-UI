@@ -15,6 +15,13 @@ const needsBackend = <T>() => Promise.reject<T>(new ApiError(NEEDS_BACKEND, 422)
 
 // ---- shapes -----------------------------------------------------------------------------------------
 
+/** Units of one colour of a paintable product (ADR-019). */
+export interface StockColour {
+  colourId: number;
+  name: string;
+  quantity: number;
+}
+
 /** What a warehouse holds of one product (variant) and what of it can move now. */
 export interface TransferableLine {
   productId: string;
@@ -33,6 +40,9 @@ export interface TransferableLine {
   movablePlaced: number;
   /** The most that can come from unplaced stock (never more than movableNow). */
   movableUnplaced: number;
+  /** A paintable product: a transfer names the colour of every unit it moves. */
+  paintable: boolean;
+  colours: StockColour[];
 }
 
 export interface TransferLineRequest {
@@ -40,6 +50,7 @@ export interface TransferLineRequest {
   variantId: string | null;
   fromPlaced: number;
   fromUnplaced: number;
+  colours?: { colourId: number; quantity: number }[];
 }
 
 export interface TransferRequest {
@@ -83,6 +94,7 @@ export interface TransferLineView {
   destUnplacedBefore: number;
   destUnplacedAfter: number;
   takenFrom: TakenFrom[];
+  colours: StockColour[];
 }
 
 export interface TransferProblem {
@@ -161,6 +173,7 @@ const lineFromWire = (l: any): TransferLineView => ({
   ...l,
   productId: String(l.productId),
   variantId: str(l.variantId),
+  colours: l.colours ?? [],
   takenFrom: (l.takenFrom ?? []).map((t: any) => ({ ...t, locationId: String(t.locationId) })),
 });
 
@@ -183,6 +196,7 @@ function requestToWire(request: TransferRequest) {
       variantId: line.variantId ? Number(line.variantId) : undefined,
       fromPlaced: line.fromPlaced,
       fromUnplaced: line.fromUnplaced,
+      colours: line.colours,
     })),
   };
 }

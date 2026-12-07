@@ -82,6 +82,7 @@ export interface InvoiceDoc {
     discounts: number;
     itemsTotal: number;
     rentalCharges: number;
+    repaintCharges?: number | null;
     taxRate: number | null;
     halfRate: number | null;
     intraState: boolean;
@@ -475,7 +476,7 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
                   </Text>
                 ) : null}
                 <Text style={[s.small, { marginTop: t.discounts > 0 ? 2 : 7 }]}>
-                  GST is charged on the rental charges only. Transportation, installation and the refundable security deposit are
+                  GST is charged on the rental charges only. {t.repaintCharges ? "Repaint charges, transportation" : "Transportation"}, installation and the refundable security deposit are
                   shown separately and carry no GST.
                 </Text>
               </View>
@@ -490,6 +491,7 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
               ) : (
                 <SummaryRow label={`IGST @ ${t.taxRate ?? 0}%`} value={money(t.igst)} />
               )}
+              {t.repaintCharges ? <SummaryRow label="Repaint Charges" value={money(t.repaintCharges)} /> : null}
               {t.transportationAndHandling > 0 ? <SummaryRow label="Transportation & Handling" value={money(t.transportationAndHandling)} /> : null}
               {t.installationAndDismantling > 0 ? <SummaryRow label="Installation & Dismantling" value={money(t.installationAndDismantling)} /> : null}
               {t.securityDeposit > 0 ? <SummaryRow label="Refundable Security Deposit" value={money(t.securityDeposit)} /> : null}

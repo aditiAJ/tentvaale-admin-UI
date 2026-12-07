@@ -12,8 +12,7 @@ import {
   Package,
   Pencil,
   Plus,
-  SlidersHorizontal,
-} from "lucide-react";
+  SlidersHorizontal, PaintBucket } from "lucide-react";
 import {
   archiveItem,
   listCategories,
@@ -32,6 +31,7 @@ import {
 import { DEFAULT_SORT, SortSelect, sortItems, type SortKey } from "@/features/master-data/sorting";
 import { ProductImageCarousel } from "@/features/master-data/components/ProductImageCarousel";
 import { ProductVariantsDialog } from "@/features/master-data/components/ProductVariantsDialog";
+import { PaintColoursDialog } from "@/features/master-data/components/PaintColoursDialog";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { ProductExportButton } from "@/features/master-data/components/ProductExportButton";
 import { ProductImportButton } from "@/features/master-data/components/ProductImportButton";
@@ -78,6 +78,7 @@ export function ProductsPage({
   const canAdd = useCan("PRODUCT_ADD");
   const canEdit = useCan("PRODUCT_EDIT");
   const canDelete = useCan("PRODUCT_DELETE");
+  const [painting, setPainting] = useState<ProductView | null>(null);
   const [filters, setFilters] = useState<ProductFilters>(() => ({
     ...EMPTY_FILTERS,
     categoryIds: initialCategoryId && !initialSubCategoryId ? [initialCategoryId] : [],
@@ -318,7 +319,7 @@ export function ProductsPage({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-1 border-t border-border px-2 py-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1 border-t border-border px-2 py-1.5">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -329,11 +330,23 @@ export function ProductsPage({
                         <Layers />
                         View variants
                       </Button>
-                      <div className="flex gap-1">
+                      <div className="ml-auto flex gap-0.5">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          onClick={() => setPainting(product)}
+                          aria-haspopup="dialog"
+                          aria-label={`Paint colours of ${product.name}`}
+                          title="Paint colours"
+                        >
+                          <PaintBucket />
+                        </Button>
                         {canEdit ? (
                           <Button
                             variant="ghost"
                             size="icon"
+                            className="size-8"
                             onClick={() => setEditing(product)}
                             aria-label={`Edit ${product.name}`}
                             title="Edit"
@@ -345,6 +358,7 @@ export function ProductsPage({
                           <Button
                             variant="ghost"
                             size="icon"
+                            className="size-8"
                             onClick={() => setSwitching(product)}
                             aria-label={`${inactive ? "Activate" : "Deactivate"} ${product.name}`}
                             title={inactive ? "Activate" : "Deactivate"}
@@ -356,6 +370,7 @@ export function ProductsPage({
                           <Button
                             variant="ghost"
                             size="icon"
+                            className="size-8"
                             onClick={() => setArchiving(product)}
                             aria-label={`Archive ${product.name}`}
                             title="Archive"
@@ -412,6 +427,8 @@ export function ProductsPage({
       </div>
         </>
       )}
+
+      {painting ? <PaintColoursDialog product={painting} onClose={() => setPainting(null)} /> : null}
 
       {viewing ? (
         <ProductVariantsDialog

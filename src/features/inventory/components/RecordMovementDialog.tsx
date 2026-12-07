@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -14,6 +14,17 @@ import {
   recordStockMovement,
 } from "@/features/inventory/api";
 import { ReturnGoodsFields } from "@/features/inventory/components/ReturnGoodsFields";
+import {
+  CreditWarning,
+  EMPTY_PAINT,
+  PaintQuestions,
+  paintAnswer,
+  previewRepaintCredit,
+  usePaintOptions,
+  type PaintAnswerRequest,
+  type PaintValue,
+} from "@/features/orders/challans/paint";
+import type { Money } from "@/lib/money";
 import { MOVEMENT_DIRECTIONS, DIRECTION_MEANING } from "@/features/inventory/types";
 import type { MovementDirection, RecordStockMovementRequest } from "@/features/inventory/types";
 import {
@@ -55,6 +66,7 @@ const schema = z.object({
       z.object({
         productId: z.string().min(1, "Choose a product"),
         variantId: z.string(),
+        colourId: z.string(),
         quantity: positiveIntegerField("Quantity"),
       }),
     )
@@ -107,6 +119,9 @@ export function RecordMovementDialog({
     queryClient.invalidateQueries({ queryKey: orderKeys.byId(orderId) });
     queryClient.invalidateQueries({ queryKey: masterDataKeys.warehouses });
     queryClient.invalidateQueries({ queryKey: masterDataKeys.products });
+    // A repaint charge may have just been credited.
+    queryClient.invalidateQueries({ queryKey: ["billing"] });
+    queryClient.invalidateQueries({ queryKey: ["credit-notes"] });
   };
 
   const returning = useMutation({
@@ -312,14 +327,29 @@ function MovementFields({
     return sole;
   }, [order.lines]);
 
+  // The colours a paintable product is ordered in; a product that is not painted has none.
+  const orderColours = useMemo(() => {
+    const colours = new Map<string, Map<string, string>>();
+    for (const line of order.lines) {
+      if (!line.productId || !line.paint) continue;
+      const set = colours.get(line.productId) ?? new Map<string, string>();
+      set.set(String(line.paint.colourId), line.paint.colour);
+      colours.set(line.productId, set);
+    }
+    return colours;
+  }, [order.lines]);
+
   const suggestedLines = (direction: MovementDirection, warehouseId: string): LineInput[] => {
     if (direction === "OUTWARD") {
       return orderProducts.flatMap(({ id }) => {
-        const entry = fulfilment.byProduct.get(id);
-        const left = entry ? entry.ordered - entry.dispatched : 0;
-        return left > 0
-          ? [{ productId: id, variantId: soleVariant.get(id) ?? "", quantity: String(left) }]
-          : [];
+        const colours = orderColours.get(id);
+        const counted = colours
+          ? [...colours.keys()].map((colourId) => ({ colourId, entry: fulfilment.byColour.get(`${id}|${colourId}`) }))
+          : [{ colourId: "", entry: fulfilment.byProduct.get(id) }];
+        return counted.flatMap(({ colourId, entry }) => {
+          const left = entry ? entry.ordered - entry.dispatched : 0;
+          return left > 0 ? [{ productId: id, variantId: soleVariant.get(id) ?? "", colourId, quantity: String(left) }] : [];
+        });
       });
     }
     return fulfilment.outstanding
@@ -327,6 +357,7 @@ function MovementFields({
       .map((entry) => ({
         productId: entry.productId,
         variantId: entry.variantId ?? "",
+        colourId: entry.colourId ?? "",
         quantity: String(entry.quantity),
       }));
   };
@@ -394,12 +425,19 @@ function MovementFields({
 
   const linesError = errors.lines?.root?.message ?? errors.lines?.message;
 
+  const options = usePaintOptions(order.id, orderColours.size > 0);
+  const optionOf = (productId: string) => options.data?.find((o) => String(o.productId) === productId);
+  const [paint, setPaint] = useState<Record<string, PaintValue>>({});
+  const [paintError, setPaintError] = useState<string | null>(null);
+  /** A credit shown once, waiting for the same answers to be sent again. */
+  const [confirming, setConfirming] = useState<{ key: string; credit: Money } | null>(null);
+
   return (
     <form
       id={FORM_ID}
       className="space-y-4"
       noValidate
-      onSubmit={handleSubmit((values) => {
+      onSubmit={handleSubmit(async (values) => {
         // Which products need a variant is catalogue data the schema does not
         // have, so it is checked here, where it can mark the row.
         let missingVariant = false;
@@ -410,6 +448,33 @@ function MovementFields({
           }
         });
         if (missingVariant) return;
+        setPaintError(null);
+
+        const answers: (PaintAnswerRequest | undefined)[] = [];
+        for (const [index, line] of values.lines.entries()) {
+          const colours = orderColours.get(line.productId);
+          if (!colours) continue;
+          const name = orderProducts.find((p) => p.id === line.productId)?.name ?? "Item";
+          if (!line.colourId) return setPaintError(`${name}: choose the colour.`);
+          if (!options.data) return setPaintError("The colour counts are still loading; try again.");
+          const result = paintAnswer(paint[fields[index].id] ?? EMPTY_PAINT, line.quantity, optionOf(line.productId), `${name} (${colours.get(line.colourId)})`);
+          if (result.error !== undefined) return setPaintError(result.error);
+          answers[index] = result.answer;
+        }
+        const waived = values.lines.flatMap((line, index) =>
+          (answers[index]?.alreadyInColour ?? 0) > 0
+            ? [{ productId: Number(line.productId), colourId: Number(line.colourId), waived: answers[index]!.alreadyInColour }]
+            : [],
+        );
+        const key = JSON.stringify(waived);
+        if (waived.length && confirming?.key !== key) {
+          try {
+            const preview = await previewRepaintCredit(order.id, waived);
+            if (Number(preview.credit.amount) > 0) return setConfirming({ key, credit: preview.credit });
+          } catch (error) {
+            return setPaintError(error instanceof ApiError ? error.message : "Could not work out the credit.");
+          }
+        }
 
         onSubmit({
           orderId: order.id,
@@ -417,10 +482,12 @@ function MovementFields({
           movedOn: values.movedOn,
           warehouseId: values.warehouseId,
           remarks: values.remarks,
-          lines: values.lines.map((line) => ({
+          lines: values.lines.map((line, index) => ({
             productId: line.productId,
             variantId: line.variantId || null,
+            colourId: line.colourId || null,
             quantity: line.quantity,
+            paint: answers[index],
           })),
         });
       })}
@@ -499,7 +566,7 @@ function MovementFields({
             variant="outline"
             size="sm"
             disabled={disabled}
-            onClick={() => append({ productId: "", variantId: "", quantity: "1" })}
+            onClick={() => append({ productId: "", variantId: "", colourId: "", quantity: "1" })}
           >
             <Plus />
             Add line
@@ -509,7 +576,7 @@ function MovementFields({
         {fields.length > 0 ? (
           <div className="hidden gap-2 text-xs text-muted-foreground sm:flex">
             <span className="flex-1">Product</span>
-            <span className="w-40">Variant</span>
+            <span className="w-40">{orderColours.size > 0 ? "Variant / colour" : "Variant"}</span>
             <span className="w-20 text-right">Quantity</span>
             <span className="w-20 text-right">
               {direction === "OUTWARD" ? "On shelf" : "Still out"}
@@ -527,14 +594,21 @@ function MovementFields({
           const line = lines?.[index];
           const product = line?.productId ? productById.get(line.productId) : undefined;
           const count = available(line);
+          const colours = line?.productId ? orderColours.get(line.productId) : undefined;
+          const going = /^\d+$/.test(String(line?.quantity ?? "").trim()) ? Number(line?.quantity) : 0;
 
           return (
-            <div key={field.id} className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
-              <div className="min-w-0 flex-1">
+            <Fragment key={field.id}>
+            <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
+              <div className="min-w-0 basis-full sm:basis-0 sm:grow">
                 <Select
                   {...register(`lines.${index}.productId`, {
                     // A variant belongs to one product, so it cannot carry over.
-                    onChange: () => setValue(`lines.${index}.variantId`, ""),
+                    onChange: (event) => {
+                      setValue(`lines.${index}.variantId`, "");
+                      const only = [...(orderColours.get(event.target.value)?.keys() ?? [])];
+                      setValue(`lines.${index}.colourId`, only.length === 1 ? only[0] : "");
+                    },
                   })}
                   aria-label={`Product for line ${index + 1}`}
                   aria-invalid={Boolean(rowErrors?.productId)}
@@ -553,6 +627,17 @@ function MovementFields({
               </div>
 
               <div className="w-40 shrink-0">
+                {colours ? (
+                  // A paintable product has no variants: its colour takes that place.
+                  <Select {...register(`lines.${index}.colourId`)} aria-label={`Colour for line ${index + 1}`} disabled={disabled}>
+                    <option value="">Choose a colour</option>
+                    {[...colours].map(([id, colour]) => (
+                      <option key={id} value={id}>
+                        {colour}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
                 <Select
                   {...register(`lines.${index}.variantId`)}
                   aria-label={`Variant for line ${index + 1}`}
@@ -566,6 +651,7 @@ function MovementFields({
                     </option>
                   ))}
                 </Select>
+                )}
                 {rowErrors?.variantId ? (
                   <p className="mt-1 text-xs text-destructive">{rowErrors.variantId.message}</p>
                 ) : null}
@@ -614,10 +700,25 @@ function MovementFields({
                 <Trash2 />
               </Button>
             </div>
+            {colours && line?.colourId && going > 0 && direction === "OUTWARD" ? (
+              <PaintQuestions
+                name={`${orderProducts.find((p) => p.id === line.productId)?.name ?? "Item"} (${colours.get(line.colourId)})`}
+                colourId={Number(line.colourId)}
+                quantity={going}
+                warehouseId={warehouseId ? Number(warehouseId) : null}
+                option={optionOf(line.productId)}
+                value={paint[field.id] ?? EMPTY_PAINT}
+                disabled={disabled}
+                onChange={(value) => setPaint((current) => ({ ...current, [field.id]: value }))}
+              />
+            ) : null}
+            </Fragment>
           );
         })}
 
         {linesError ? <Alert tone="error" title={linesError} /> : null}
+        {paintError ? <Alert tone="error" title={paintError} /> : null}
+        {confirming ? <CreditWarning credit={confirming.credit} /> : null}
       </div>
 
       <Field label="Remarks" error={errors.remarks?.message}>
