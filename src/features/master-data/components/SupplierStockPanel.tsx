@@ -15,8 +15,9 @@ import {
 } from "@/features/master-data/api";
 import type { SupplierStockView, SupplierView } from "@/features/master-data/types";
 import { SupplierStockImportDialog } from "@/features/master-data/components/SupplierStockImportDialog";
+import { SkuThumb } from "@/features/master-data/components/SkuThumb";
 import { confirmedLabel, STALE_AFTER_DAYS } from "@/features/master-data/supplierUtils";
-import { choosableVariants } from "@/features/master-data/variants";
+import { choosableVariants, skuImage } from "@/features/master-data/variants";
 import { useCan } from "@/features/auth";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
@@ -98,7 +99,6 @@ export function SupplierStockPanel({ supplier }: { supplier: SupplierView }) {
   const products = useQuery({
     queryKey: masterDataKeys.products,
     queryFn: ({ signal }) => listProducts(signal),
-    enabled: canWrite && adding,
   });
 
   const {
@@ -402,9 +402,14 @@ export function SupplierStockPanel({ supplier }: { supplier: SupplierView }) {
                     }
                   >
                     <TD>
-                      <span className="font-medium">{line.productName}</span>
-                      {variant ? <span className="ml-2 text-muted-foreground">{variant}</span> : null}
-                      {line.sku ? <span className="block font-mono text-[0.7rem] text-muted-foreground">{line.sku}</span> : null}
+                      <div className="flex items-center gap-3">
+                        <SkuThumb src={skuImage(products.data?.find((p) => p.id === line.productId), line.variantId)} />
+                        <div className="min-w-0">
+                          <span className="font-medium">{line.productName}</span>
+                          {variant ? <span className="ml-2 text-muted-foreground">{variant}</span> : null}
+                          {line.sku ? <span className="block font-mono text-[0.7rem] text-muted-foreground">{line.sku}</span> : null}
+                        </div>
+                      </div>
                     </TD>
                     <TD className="tabular text-right">
                       {editing ? (
@@ -541,7 +546,7 @@ export function SupplierStockPanel({ supplier }: { supplier: SupplierView }) {
           <EmptyState
             icon={<Package />}
             title="No stock recorded for this supplier yet"
-            description={canWrite ? "Use Add item for one product, or Import list to paste a whole price list." : undefined}
+            description={canWrite ? "Use Add item for one product, Import list to paste a price list, or Edit above to tick many." : undefined}
           />
         ) : null}
 

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { createSupplier, masterDataKeys, updateSupplier } from "@/features/master-data/api";
 import type { SupplierView } from "@/features/master-data/types";
 import { ActiveToggle } from "@/features/master-data/components/ActiveToggle";
+import { SupplierProductsList, useSupplierProducts } from "@/features/master-data/components/SupplierProducts";
 import { GSTIN_PATTERN } from "@/features/master-data/supplierUtils";
 import { ApiError } from "@/services/api-client";
 import { isValidPhone } from "@/lib/forms";
@@ -24,6 +25,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { StateSelect, initialState } from "@/components/ui/state-select";
 import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
+import { cn } from "@/lib/utils";
 
 const FORM_ID = "supplier-form";
 
@@ -75,6 +77,9 @@ export function SupplierDialog({
 }) {
   const canSwitchOff = useCan("SUPPLIER_DELETE");
   const queryClient = useQueryClient();
+  const canStock = useCan("SUPPLIER_STOCK");
+  const picks = useSupplierProducts(existing?.id, canStock);
+  const [tab, setTab] = useState<"details" | "products">("details");
   const [formError, setFormError] = useState<string | null>(null);
   // Switching a supplier off asks first; the values wait here until the answer is yes.
   const [confirming, setConfirming] = useState<FormValues | null>(null);
@@ -122,7 +127,7 @@ export function SupplierDialog({
     : undefined;
 
   const mutation = useMutation({
-    mutationFn: (values: FormValues) => {
+    mutationFn: async (values: FormValues) => {
       const request = {
         name: values.name,
         contactPerson: values.contactPerson,
@@ -136,13 +141,25 @@ export function SupplierDialog({
         leadTimeDays: values.leadTimeDays === "" ? undefined : Number(values.leadTimeDays),
         minimumOrderQuantity: values.minimumOrderQuantity === "" ? undefined : Number(values.minimumOrderQuantity),
       };
-      return existing
-        ? updateSupplier(existing.id, { ...request, active: values.active })
-        : createSupplier(request);
+      const supplier = existing
+        ? await updateSupplier(existing.id, { ...request, active: values.active })
+        : await createSupplier(request);
+      // The supplier is saved by now, so a failure here is reported, not thrown: saving again would add them twice.
+      let productsError: string | null = null;
+      if (picks.changed) {
+        try {
+          await picks.save(supplier.id);
+        } catch (error) {
+          productsError = error instanceof ApiError ? error.message : "Please try again.";
+        }
+      }
+      return { supplier, productsError };
     },
-    onSuccess: (supplier) => {
+    onSuccess: ({ supplier, productsError }) => {
       queryClient.invalidateQueries({ queryKey: masterDataKeys.suppliers });
-      toast.success(existing ? `${supplier.name} updated` : `${supplier.name} added`);
+      queryClient.invalidateQueries({ queryKey: masterDataKeys.products });
+      if (productsError) toast.error(`${supplier.name} saved, but not its products. ${productsError}`);
+      else toast.success(existing ? `${supplier.name} updated` : `${supplier.name} added`);
       onClose();
     },
     onError: (error) =>
@@ -169,21 +186,46 @@ export function SupplierDialog({
         </>
       }
     >
+      {canStock ? (
+        <div role="tablist" aria-label="Supplier form" className="mb-4 flex gap-1 border-b border-border">
+          {(["details", "products"] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+                tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {id === "details" ? "Details" : `Products${picks.chosen ? ` (${picks.chosen})` : ""}`}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {formError ? <Alert tone="error" title={formError} className="mb-4" /> : null}
+      {tab === "products" ? <SupplierProductsList picks={picks} /> : null}
+
       <form
         id={FORM_ID}
-        className="space-y-4"
+        className={cn("space-y-4", tab !== "details" && "hidden")}
         noValidate
-        onSubmit={handleSubmit((values) => {
-          setFormError(null);
-          if (existing?.active && !values.active) {
-            setConfirming(values);
-            return;
-          }
-          mutation.mutate(values);
-        })}
+        onSubmit={handleSubmit(
+          (values) => {
+            setFormError(picks.problem);
+            if (picks.problem) return setTab("products");
+            if (existing?.active && !values.active) {
+              setConfirming(values);
+              return;
+            }
+            mutation.mutate(values);
+          },
+          // A mistake in a field must be on screen, not behind the Products tab.
+          () => setTab("details"),
+        )}
       >
-        {formError ? <Alert tone="error" title={formError} /> : null}
-
         <Field label="Name" required error={errors.name?.message}>
           {(props) => <Input {...props} {...register("name")} placeholder="Rental Hub" autoFocus />}
         </Field>

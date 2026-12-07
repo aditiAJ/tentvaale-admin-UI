@@ -13,15 +13,20 @@ import {
   Pencil,
   Plus,
   SlidersHorizontal,
+  Truck,
 } from "lucide-react";
+import Link from "next/link";
 import {
   archiveItem,
   listCategories,
   listProducts,
+  listSupplierLinks,
+  listSuppliers,
   masterDataKeys,
   setProductActive,
 } from "@/features/master-data/api";
-import type { ProductView } from "@/features/master-data/types";
+import type { ProductView, SupplierView } from "@/features/master-data/types";
+import { supplierHref } from "@/features/master-data/components/SuppliersPage";
 import {
   activeFilterCount,
   applyFilters,
@@ -109,6 +114,19 @@ export function ProductsPage({
     queryFn: ({ signal }) =>
       listProducts(signal, { includeInactive: showInactive }),
   });
+
+  const suppliers = useQuery({ queryKey: masterDataKeys.suppliers, queryFn: ({ signal }) => listSuppliers(signal) });
+  const links = useQuery({ queryKey: masterDataKeys.supplierLinks, queryFn: ({ signal }) => listSupplierLinks(signal) });
+  const suppliersOf = useMemo(() => {
+    const byId = new Map((suppliers.data ?? []).map((s) => [s.id, s]));
+    const byProduct = new Map<string, Set<SupplierView>>();
+    for (const link of links.data ?? []) {
+      const supplier = byId.get(link.supplierId);
+      if (!supplier?.active) continue;
+      byProduct.set(link.productId, (byProduct.get(link.productId) ?? new Set()).add(supplier));
+    }
+    return byProduct;
+  }, [suppliers.data, links.data]);
 
   // Why an active product is still not on the storefront: its sub-category or its category is switched off.
   const categories = useQuery({
@@ -300,6 +318,34 @@ export function ProductsPage({
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
+
+                      {/* One line is always reserved, so cards with and without a supplier line up. */}
+                      <div className="flex min-h-6 items-center gap-1 overflow-hidden text-xs">
+                        {suppliersOf.get(product.id) ? (
+                          <>
+                            <Truck className="size-3.5 shrink-0 text-muted-foreground" aria-label="Suppliers" />
+                            {[...suppliersOf.get(product.id)!].slice(0, 2).map((supplier) => (
+                              <Link
+                                key={supplier.id}
+                                href={supplierHref(supplier.id)}
+                                title={supplier.name}
+                                className="max-w-28 truncate rounded-full border border-border bg-muted/50 px-2 py-0.5 hover:border-primary"
+                              >
+                                {supplier.name}
+                              </Link>
+                            ))}
+                            {suppliersOf.get(product.id)!.size > 2 ? (
+                              <button
+                                type="button"
+                                onClick={() => setViewing(product)}
+                                className="shrink-0 text-muted-foreground hover:text-foreground"
+                              >
+                                +{suppliersOf.get(product.id)!.size - 2}
+                              </button>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
 
                       <div className="mt-auto pt-2">
                         <p className="text-xs text-muted-foreground">

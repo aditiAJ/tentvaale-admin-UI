@@ -653,6 +653,14 @@ export interface SupplierStockView {
   confirmedAt: string | null;
 }
 
+/** A supplier tagged on a product or variant. A quantity of 0 is still a tag. */
+export interface SupplierLinkView {
+  supplierId: string;
+  productId: string;
+  variantId: string | null;
+  quantity: number;
+}
+
 /** One change to what a supplier can provide. `previousQuantity` is null for the first entry of an item. */
 export interface SupplierStockHistoryView {
   id: string;

@@ -14,6 +14,7 @@ import { Alert } from "@/components/ui/alert";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PlaceSearch } from "@/components/ui/place-search";
+import { PinPicker } from "@/components/ui/pin-picker";
 import { MAPS_KEY, describePlace, detailsOf, type Place } from "@/lib/maps";
 
 /**
@@ -24,22 +25,31 @@ export function VenueDialog({ quotation, onClose }: { quotation: QuotationView; 
   const queryClient = useQueryClient();
   const [text, setText] = useState(quotation.venue?.text ?? "");
   const [error, setError] = useState<string | null>(null);
-  // What Google knew about a picked place; sent with the text, and dropped as soon as the text is typed over.
-  const [picked, setPicked] = useState<ReturnType<typeof detailsOf> | null>(null);
+  // The spot on the map, from the saved venue, a search result or a click. Dropped as soon as the text is typed over,
+  // so a pin never stays on a venue it was not set for.
+  const saved = quotation.venue;
+  const [pin, setPin] = useState<{ latitude?: number; longitude?: number; placeId?: string } | null>(
+    saved?.latitude != null && saved.longitude != null
+      ? { latitude: Number(saved.latitude), longitude: Number(saved.longitude), placeId: saved.placeId ?? undefined }
+      : null,
+  );
+  const [pinChanged, setPinChanged] = useState(false);
 
   function fillFrom(place: Place) {
     const line = describePlace(place);
     if (!line) return;
     setText(line.slice(0, 300));
-    setPicked(detailsOf(place));
+    const { latitude, longitude, placeId } = detailsOf(place);
+    setPin({ latitude, longitude, placeId });
+    setPinChanged(true);
   }
 
   const mutation = useMutation({
     mutationFn: () => changeQuotationVenue(quotation.id, {
         text: text.trim(),
-        latitude: picked?.latitude,
-        longitude: picked?.longitude,
-        placeId: picked?.placeId,
+        latitude: pin?.latitude,
+        longitude: pin?.longitude,
+        placeId: pin?.placeId,
       }),
     onSuccess: (updated) => {
       queryClient.setQueryData(quotationKeys.byId(quotation.id), updated);
@@ -53,7 +63,7 @@ export function VenueDialog({ quotation, onClose }: { quotation: QuotationView; 
     onError: (e) => setError(e instanceof ApiError ? e.message : "Could not save the venue."),
   });
 
-  const unchanged = !picked && text.trim() === (quotation.venue?.text ?? "");
+  const unchanged = !pinChanged && text.trim() === (quotation.venue?.text ?? "");
 
   return (
     <Dialog
@@ -95,12 +105,20 @@ export function VenueDialog({ quotation, onClose }: { quotation: QuotationView; 
               autoFocus={!MAPS_KEY}
               onChange={(event) => {
                 setText(event.target.value);
-                setPicked(null);
+                setPin(null);
               }}
               disabled={mutation.isPending}
             />
           )}
         </Field>
+        <PinPicker
+          value={pin?.latitude != null && pin.longitude != null ? { latitude: pin.latitude, longitude: pin.longitude } : null}
+          onPick={(spot) => {
+            setPin(spot);
+            setPinChanged(true);
+          }}
+          disabled={mutation.isPending}
+        />
       </div>
     </Dialog>
   );

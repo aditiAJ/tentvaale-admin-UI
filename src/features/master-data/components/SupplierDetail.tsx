@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, MapPin, MessageCircle, Pencil, Phone } from "lucide-react";
-import { listSuppliers, masterDataKeys } from "@/features/master-data/api";
+import { listSupplierLinks, listSuppliers, masterDataKeys } from "@/features/master-data/api";
 import type { SupplierView } from "@/features/master-data/types";
 import { SupplierDialog } from "@/features/master-data/components/SupplierDialog";
 import { SupplierHistoryPanel } from "@/features/master-data/components/SupplierHistoryPanel";
@@ -44,6 +44,8 @@ export function SupplierDetail({ supplierId }: { supplierId: string }) {
     queryFn: ({ signal }) => listSuppliers(signal),
   });
   const supplier = data?.find((s) => s.id === supplierId);
+  const links = useQuery({ queryKey: masterDataKeys.supplierLinks, queryFn: ({ signal }) => listSupplierLinks(signal) });
+  const tagged = new Set(links.data?.filter((link) => link.supplierId === supplierId).map((link) => link.productId)).size;
 
   if (isPending) {
     return (
@@ -105,7 +107,7 @@ export function SupplierDetail({ supplierId }: { supplierId: string }) {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Products" value={formatCount(supplier.productCount)} hint="they can provide now" />
+        <StatTile label="Products" value={formatCount(tagged)} hint={`${formatCount(supplier.productCount)} with a quantity now`} />
         <StatTile label="Units" value={formatCount(supplier.totalUnits)} hint="available in all" />
         <StatTile
           label="Lead time"
