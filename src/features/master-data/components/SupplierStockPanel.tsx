@@ -78,6 +78,7 @@ const labelOf = (line: Pick<SupplierStockView, "productName" | "variantName">) =
  * Supplier stock is kept apart from owned stock and is never shown on the storefront.
  */
 export function SupplierStockPanel({ supplier }: { supplier: SupplierView }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const canWrite = useCan("SUPPLIER_STOCK");
   const { unitOf } = useProductUnits();
   const queryClient = useQueryClient();
@@ -450,7 +451,7 @@ export function SupplierStockPanel({ supplier }: { supplier: SupplierView }) {
                           }}
                         />
                       ) : line.rate == null ? (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground">{seesMoney ? "—" : "Hidden"}</span>
                       ) : (
                         <>
                           {formatMoney({ amount: line.rate, currency: "INR" })}

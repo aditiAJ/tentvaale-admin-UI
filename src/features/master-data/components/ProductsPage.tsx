@@ -8,7 +8,7 @@ import {
   ArrowLeft,
   Eye,
   EyeOff,
-  Layers,
+  PanelRight,
   Package,
   Pencil,
   Plus,
@@ -36,7 +36,7 @@ import {
 } from "@/features/master-data/components/ProductFilterPanel";
 import { DEFAULT_SORT, SortSelect, sortItems, type SortKey } from "@/features/master-data/sorting";
 import { ProductImageCarousel } from "@/features/master-data/components/ProductImageCarousel";
-import { ProductVariantsDialog } from "@/features/master-data/components/ProductVariantsDialog";
+import { ProductDetailPanel } from "@/features/master-data/components/ProductDetailPanel";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { ProductExportButton } from "@/features/master-data/components/ProductExportButton";
 import { ProductImportButton } from "@/features/master-data/components/ProductImportButton";
@@ -80,6 +80,7 @@ export function ProductsPage({
   /** Or to one sub-category, which wins over its category. */
   initialSubCategoryId?: string;
 } = {}) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const canAdd = useCan("PRODUCT_ADD");
   const canEdit = useCan("PRODUCT_EDIT");
   const canDelete = useCan("PRODUCT_DELETE");
@@ -172,7 +173,7 @@ export function ProductsPage({
               <>
                 {/* Which rows of the file are allowed is checked row by row by the server. */}
                 {canAdd || canEdit ? <ProductImportButton /> : null}
-                <ProductExportButton shownIds={visible.map((product) => product.id)} categories={categories.data ?? []} />
+                {seesMoney ? <ProductExportButton shownIds={visible.map((product) => product.id)} categories={categories.data ?? []} /> : null}
               </>
             )}
             <Button variant="outline" onClick={() => setShowArchive((open) => !open)} aria-pressed={showArchive}>
@@ -262,7 +263,11 @@ export function ProductsPage({
                 return (
                   <article
                     key={product.id}
-                    className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-sm transition-colors hover:border-primary/50"
+                    // The whole card opens the details; its own links, buttons and popups (".fixed") keep their clicks.
+                    onClick={(event) => {
+                      if (!(event.target as HTMLElement).closest("a, button, video, .fixed")) setViewing(product);
+                    }}
+                    className="flex h-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-sm transition-colors hover:border-primary/50"
                   >
                     <ProductImageCarousel
                       media={product.media}
@@ -347,7 +352,7 @@ export function ProductsPage({
                         ) : null}
                       </div>
 
-                      <div className="mt-auto pt-2">
+                      <div className={seesMoney ? "mt-auto pt-2" : "hidden"}>
                         <p className="text-xs text-muted-foreground">
                           Retail rate
                           {/* Per unit is the norm and goes unsaid; the others change what a quantity means. */}
@@ -370,10 +375,10 @@ export function ProductsPage({
                         size="sm"
                         onClick={() => setViewing(product)}
                         aria-haspopup="dialog"
-                        aria-label={`View variants of ${product.name}`}
+                        aria-label={`View details of ${product.name}`}
                       >
-                        <Layers />
-                        View variants
+                        <PanelRight />
+                        View details
                       </Button>
                       <div className="flex gap-1">
                         {canEdit ? (
@@ -460,8 +465,9 @@ export function ProductsPage({
       )}
 
       {viewing ? (
-        <ProductVariantsDialog
+        <ProductDetailPanel
           product={viewing}
+          hiddenBy={viewing.active !== false && viewing.subCategoryId ? hiddenReason.get(viewing.subCategoryId) : undefined}
           onClose={() => setViewing(null)}
           onEdit={
             canEdit

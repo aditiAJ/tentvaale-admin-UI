@@ -15,6 +15,8 @@ interface DialogProps {
   bodyClassName?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** A full-height panel sliding in from the right, its middle scrolling, instead of a box in the middle. */
+  side?: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function Dialog({
   bodyClassName,
   children,
   footer,
+  side,
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -67,7 +70,12 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+    <div
+      className={cn(
+        "fixed inset-0 z-50 flex",
+        side ? "justify-end" : "items-start justify-center overflow-y-auto p-4 sm:items-center",
+      )}
+    >
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
         onClick={onClose}
@@ -79,7 +87,10 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          "relative z-10 my-auto w-full max-w-lg rounded-lg border border-border bg-card shadow-xl",
+          "relative z-10 w-full border-border bg-card shadow-xl",
+          side
+            ? "flex h-dvh max-w-2xl animate-[slide-in_0.2s_ease-out] flex-col border-l motion-reduce:animate-none"
+            : "my-auto max-w-lg rounded-lg border",
           className,
         )}
       >
@@ -94,7 +105,7 @@ export function Dialog({
             <X />
           </Button>
         </div>
-        <div className={cn("px-4 py-4", bodyClassName)}>{children}</div>
+        <div className={cn("px-4 py-4", side && "min-h-0 flex-1 overflow-y-auto", bodyClassName)}>{children}</div>
         {footer ? (
           <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3">{footer}</div>
         ) : null}

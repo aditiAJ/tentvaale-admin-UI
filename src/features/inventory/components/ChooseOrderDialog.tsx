@@ -1,5 +1,6 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ORDER_STATUS_MEANING, type OrderView } from "@/features/orders/types";
@@ -27,6 +28,7 @@ export function ChooseOrderDialog({
   onChoose: (orderId: string) => void;
   onClose: () => void;
 }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const [search, setSearch] = useState("");
 
   const orders = useQuery({
@@ -100,7 +102,7 @@ export function ChooseOrderDialog({
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="tabular text-xs text-muted-foreground">
-                    {formatMoney(order.totalAmount)}
+                    {seesMoney ? formatMoney(order.totalAmount) : null}
                   </span>
                   <Badge variant="outline" title={ORDER_STATUS_MEANING[order.status]}>
                     {order.status}

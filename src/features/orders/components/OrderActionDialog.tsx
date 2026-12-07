@@ -1,5 +1,6 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -33,6 +34,7 @@ export function OrderActionDialog({
   deposit: DepositLedgerView | undefined;
   onClose: () => void;
 }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -121,7 +123,7 @@ export function OrderActionDialog({
             <dt className="text-xs text-muted-foreground">Customer</dt>
             <dd className="mt-0.5 text-sm font-medium">{order.customerName}</dd>
           </div>
-          <div>
+          <div className={seesMoney ? undefined : "hidden"}>
             <dt className="text-xs text-muted-foreground">Security deposit</dt>
             <dd className="mt-0.5 text-sm font-medium">
               {deposit ? (

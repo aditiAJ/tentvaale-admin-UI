@@ -7,7 +7,7 @@
  * their token; what the access form offers comes from the server (see features/users).
  */
 export const PERMISSIONS = [
-  "OWN_PASSWORD_CHANGE", "MASTER_DATA_READ", "USER_READ", "USER_WRITE", "DASHBOARD_VIEW",
+  "OWN_PASSWORD_CHANGE", "MASTER_DATA_READ", "USER_READ", "USER_WRITE", "DASHBOARD_VIEW", "FINANCIALS_VIEW",
   "PRODUCT_VIEW", "PRODUCT_ADD", "PRODUCT_EDIT", "PRODUCT_DELETE", "CATEGORY_VIEW", "CATEGORY_ADD",
   "CATEGORY_EDIT", "CATEGORY_DELETE", "BUNDLE_VIEW", "BUNDLE_ADD", "BUNDLE_EDIT", "BUNDLE_DELETE",
   "COLLECTION_VIEW", "COLLECTION_ADD", "COLLECTION_EDIT", "COLLECTION_DELETE", "CUSTOMER_VIEW",
@@ -45,8 +45,8 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   ADMIN: "Full access, including users and settings. Typically the owner.",
   SALES: "Starts able to add customers, prepare and send quotations, and turn accepted ones into orders.",
   OPERATIONS:
-    "Starts able to run orders through dispatch, installation and completion, add warehouses, trucks and suppliers, and keep stock.",
-  WAREHOUSE: "Starts able to add and edit warehouses and trucks, keep stock, and dispatch and receive goods. No money screens.",
+    "Starts able to run orders through dispatch, installation and completion, add warehouses, trucks and suppliers, and keep stock. No money unless you tick Show financials.",
+  WAREHOUSE: "Starts able to add and edit warehouses and trucks, keep stock, and dispatch and receive goods. No money unless you tick Show financials.",
   ACCOUNTS: "Starts able to record and verify payments, issue invoices and credit notes, and settle deposits.",
 };
 

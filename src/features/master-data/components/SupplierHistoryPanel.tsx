@@ -1,5 +1,6 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, History, Search } from "lucide-react";
@@ -36,6 +37,7 @@ const labelOf = (entry: Pick<SupplierStockHistoryView, "productName" | "variantN
  * after, and the reason when one was given. Product names are kept as they were when the change was made.
  */
 export function SupplierHistoryPanel({ supplier }: { supplier: SupplierView }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -83,7 +85,7 @@ export function SupplierHistoryPanel({ supplier }: { supplier: SupplierView }) {
                 <TH>When</TH>
                 <TH>Item</TH>
                 <TH className="text-right">Available</TH>
-                <TH className="text-right">Rate</TH>
+                {seesMoney ? <TH className="text-right">Rate</TH> : null}
                 <TH>By</TH>
                 <TH>Reason</TH>
               </tr>
@@ -97,7 +99,7 @@ export function SupplierHistoryPanel({ supplier }: { supplier: SupplierView }) {
                   <TD className="text-right">
                     <Change from={entry.previousQuantity} to={entry.newQuantity} />
                   </TD>
-                  <TD className="text-right">
+                  <TD className={seesMoney ? "text-right" : "hidden"}>
                     <Change from={entry.previousRate === null ? null : inr(entry.previousRate)} to={inr(entry.newRate)} />
                   </TD>
                   <TD className="text-xs">{entry.changedBy ?? <span className="text-muted-foreground">—</span>}</TD>

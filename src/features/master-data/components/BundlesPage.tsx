@@ -56,6 +56,7 @@ function matches(bundle: BundleView, term: string): boolean {
 }
 
 export function BundlesPage() {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const canAdd = useCan("BUNDLE_ADD");
   const canEdit = useCan("BUNDLE_EDIT");
   const canDelete = useCan("BUNDLE_DELETE");
@@ -269,7 +270,7 @@ export function BundlesPage() {
                         Featured
                       </Badge>
                     ) : null}
-                    {(bundle.discountPercent ?? 0) > 0 ? (
+                    {seesMoney && (bundle.discountPercent ?? 0) > 0 ? (
                       <Badge variant="outline" className="bg-card/90 text-primary">
                         {bundle.discountPercent}% off
                       </Badge>
@@ -355,7 +356,7 @@ export function BundlesPage() {
                     ) : null}
                   </div>
 
-                  <div className="mt-auto">
+                  <div className={seesMoney ? "mt-auto" : "hidden"}>
                     <p className="text-xs text-muted-foreground">Price (from, per event)</p>
                     <p className="text-lg font-semibold text-primary tabular">{formatMoney(bundle.rentalRate)}</p>
                   </div>

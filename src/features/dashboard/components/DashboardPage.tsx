@@ -1,5 +1,6 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { dashboardKeys, getDashboard } from "@/features/dashboard/api";
@@ -40,6 +41,7 @@ const STAGES: Omit<PipelineStage, "count">[] = [
 ];
 
 export function DashboardPage() {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: dashboardKeys.all,
     queryFn: ({ signal }) => getDashboard(signal),
@@ -91,14 +93,14 @@ export function DashboardPage() {
       {data ? (
         <>
           <div className="grid gap-4 lg:grid-cols-3">
-            <HeroFigure
+            {seesMoney ? <HeroFigure
               className="lg:col-span-2"
               label="Total order value"
               value={formatMoney(data.totalOrderValue)}
               hint={`Across ${formatCount(data.totalOrders)} ${
                 data.totalOrders === 1 ? "order" : "orders"
               }.`}
-            />
+            /> : null}
             <StatTile
               label="Orders"
               value={formatCount(data.totalOrders)}

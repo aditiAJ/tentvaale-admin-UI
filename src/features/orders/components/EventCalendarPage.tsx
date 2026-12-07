@@ -1,5 +1,6 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -331,6 +332,7 @@ function Stat({ label, value, hint }: { label: string; value: number; hint: stri
 }
 
 function DayOrder({ order }: { order: OrderView }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const open = order.status !== "CANCELLED";
   return (
     <Card className={cn("overflow-hidden border-l-4", STAGE[order.status].edge)}>
@@ -346,8 +348,12 @@ function DayOrder({ order }: { order: OrderView }) {
           <span>
             {order.lines.length} {order.lines.length === 1 ? "item" : "items"}
           </span>
-          <span>·</span>
-          <span className="tabular">{formatMoney(order.totalAmount)}</span>
+          {seesMoney ? (
+          <>
+            <span>·</span>
+            <span className="tabular">{formatMoney(order.totalAmount)}</span>
+          </>
+          ) : null}
         </p>
       </Link>
       {open ? (

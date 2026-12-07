@@ -114,6 +114,7 @@ export function OrderDetail({
 }
 
 function OrderWorkspace({ order }: { order: OrderView }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const queryClient = useQueryClient();
   const [moving, setMoving] = useState<MovementDirection | null>(null);
   const [acting, setActing] = useState<OrderAction | null>(null);
@@ -284,13 +285,13 @@ function OrderWorkspace({ order }: { order: OrderView }) {
                 ) : null}
               </dd>
             </div>
-            <div>
+            <div className={seesMoney ? undefined : "hidden"}>
               <dt className="text-xs text-muted-foreground">Total</dt>
               <dd className="tabular mt-0.5 text-lg font-semibold">
                 {formatMoney(order.totalAmount)}
               </dd>
             </div>
-            <div>
+            <div className={seesMoney ? undefined : "hidden"}>
               <dt className="text-xs text-muted-foreground">Security deposit</dt>
               <dd className="tabular mt-0.5 text-lg font-semibold">
                 {formatMoney(order.securityDeposit)}
@@ -810,6 +811,7 @@ function OrderLines({
   functions: Map<string, LineFunction>;
   media: ReturnType<typeof useLineMedia>;
 }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const { unitOf } = useProductUnits();
   // Movements are counted per product, so a product on two lines shows its totals once, on the first.
   const firstOf = new Set(
@@ -857,7 +859,7 @@ function OrderLines({
                   sets={set.sets}
                   days={line.rentalDays}
                   discountPercent={set.discountPercent}
-                  lineTotals={lines.filter((l) => l.set?.groupId === set.groupId).map((l) => Number(l.lineTotal.amount))}
+                  lineTotals={lines.filter((l) => l.set?.groupId === set.groupId).map((l) => Number(l.lineTotal?.amount ?? 0))}
                   before={0}
                   between={fulfilment ? 5 : 3}
                 />
@@ -885,7 +887,7 @@ function OrderLines({
                     <TD className="text-right tabular">{progress?.returned ?? ""}</TD>
                   </>
                 ) : null}
-                <TD className="text-right tabular font-medium">{formatMoney(line.lineTotal)}</TD>
+                <TD className="text-right tabular font-medium">{seesMoney ? formatMoney(line.lineTotal) : null}</TD>
               </TR>
               </Fragment>
             );
@@ -902,7 +904,7 @@ function OrderLines({
   return (
     <div className="space-y-3">
       {list.map((group) => {
-        const total = group.lines.reduce((sum, l) => sum + Number(l.lineTotal.amount), 0);
+        const total = group.lines.reduce((sum, l) => sum + Number(l.lineTotal?.amount ?? 0), 0);
         const time = formatTime(group.fn?.startTime);
         return (
           <Card key={group.fn ? `${group.fn.name}|${group.fn.date}` : "whole"} className="overflow-hidden">
@@ -925,7 +927,7 @@ function OrderLines({
                   </span>
                 ) : null}
               </span>
-              <span className="tabular ml-auto text-sm font-semibold">{formatMoney({ amount: total, currency: "INR" })}</span>
+              {seesMoney ? <span className="tabular ml-auto text-sm font-semibold">{formatMoney({ amount: total, currency: "INR" })}</span> : null}
             </div>
             {table(group.lines)}
           </Card>

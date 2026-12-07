@@ -247,6 +247,7 @@ function OrderList({
  * come from the same per-order reads the detail makes, so opening the order finds them already loaded.
  */
 function OrderCard({ order, href }: { order: OrderView; href: string }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const canReadStock = useCan("STOCK_VIEW");
   const canReadDeposit = useCan("DEPOSIT_VIEW");
 
@@ -320,7 +321,7 @@ function OrderCard({ order, href }: { order: OrderView; href: string }) {
         </div>
       ) : null}
 
-      <div className="mt-auto flex items-end justify-between gap-3 border-t border-border pt-3">
+      <div className={seesMoney ? "mt-auto flex items-end justify-between gap-3 border-t border-border pt-3" : "hidden"}>
         <div className="min-w-0">
           <p className="flex items-center gap-1 text-[0.7rem] text-muted-foreground">
             <PiggyBank className="size-3" /> Deposit {formatMoney(order.securityDeposit)}

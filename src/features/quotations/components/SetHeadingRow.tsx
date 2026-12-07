@@ -1,3 +1,4 @@
+import { useCan } from "@/features/auth";
 import { formatMoney } from "@/lib/money";
 import { setFigures, setsLabel } from "@/features/quotations/setRows";
 import { TD, TR } from "@/components/ui/table";
@@ -32,6 +33,7 @@ export function SetHeadingRow({
   /** The set's stock status, put in the column after the amount. */
   stock?: React.ReactNode;
 }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const { total, ratePerSetDay } = setFigures(lineTotals, sets, days);
   const money = (amount: number) => formatMoney({ amount, currency: "INR" });
   return (
@@ -40,13 +42,18 @@ export function SetHeadingRow({
       <TD colSpan={between}>
         <span className="font-medium">Mini Bundle: {name}</span>
         <span className="block text-xs text-muted-foreground">
-          {setsLabel(sets)} · {days} {days === 1 ? "day" : "days"} · {money(ratePerSetDay)} per set per day
-          {discountPercent ? ` · ${Number(discountPercent)}% off the set` : ""}
+          {setsLabel(sets)} · {days} {days === 1 ? "day" : "days"}
+          {seesMoney ? ` · ${money(ratePerSetDay)} per set per day` : ""}
+          {seesMoney && discountPercent ? ` · ${Number(discountPercent)}% off the set` : ""}
         </span>
       </TD>
       <TD className="tabular text-right">
-        <span className="font-medium">{money(total)}</span>
-        <span className="block text-xs text-muted-foreground">set total</span>
+        {seesMoney ? (
+          <>
+            <span className="font-medium">{money(total)}</span>
+            <span className="block text-xs text-muted-foreground">set total</span>
+          </>
+        ) : null}
       </TD>
       {after ? <TD colSpan={after}>{stock}</TD> : null}
     </TR>

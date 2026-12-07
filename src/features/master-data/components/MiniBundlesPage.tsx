@@ -71,6 +71,7 @@ function hasStatus(miniBundle: MiniBundle, status: StatusFilter): boolean {
 
 /** The Mini Bundles of the Bundle module: list, add, edit, switch on and off, delete. */
 export function MiniBundlesPage() {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const canAdd = useCan("BUNDLE_ADD");
   const canEdit = useCan("BUNDLE_EDIT");
   const canDelete = useCan("BUNDLE_DELETE");
@@ -275,7 +276,7 @@ export function MiniBundlesPage() {
                         Unavailable
                       </Badge>
                     ) : null}
-                    {miniBundle.discountPercent > 0 ? (
+                    {seesMoney && miniBundle.discountPercent > 0 ? (
                       <Badge variant="outline" className="bg-card/90 text-primary">
                         {Number(miniBundle.discountPercent)}% off
                       </Badge>
@@ -362,7 +363,7 @@ export function MiniBundlesPage() {
                     ) : null}
                   </div>
 
-                  <div className="mt-auto">
+                  <div className={seesMoney ? "mt-auto" : "hidden"}>
                     <p className="text-xs text-muted-foreground">Price per set per day</p>
                     <p className="flex flex-wrap items-baseline gap-x-2">
                       <span className="text-lg font-semibold text-primary tabular">{rupees(miniBundle.discountedPrice)}</span>

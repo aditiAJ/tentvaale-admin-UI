@@ -336,6 +336,11 @@ function LineRows({
                 {/* Pieces are what Qty means; a length or an area says what it counts ("30 rft"). */}
                 <TD className="tabular text-right">
                   {line.rateType && line.rateType !== "Qty" ? quantityLabel(line.quantity, line.rateType) : line.quantity}
+                  {line.lengthFt && line.widthFt ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {line.lengthFt} × {line.widthFt} ft
+                    </span>
+                  ) : null}
                 </TD>
                 <TD className="tabular text-right">{line.rentalDays}</TD>
                 <TD className="tabular text-right">{formatMoney(line.unitRatePerDay)}</TD>

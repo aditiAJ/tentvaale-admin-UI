@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { changeUserAccess, createUser, getAccessOptions, userKeys } from "@/features/users/api";
-import { ROLE_ORDER, changesFromDefault } from "@/features/users/access";
+import { ROLE_ORDER, changesFromDefault, requiresOf, tick, untick } from "@/features/users/access";
 import { AccessBoxes, AccessHeadings } from "@/features/users/components/AccessBoxes";
 import { ROLE_STYLE } from "@/features/users/components/roleStyle";
 import { generatePassword } from "@/features/users/components/password";
@@ -237,6 +237,25 @@ function UserForm({ user, options, onClose }: { user?: AdminUserView; options: A
               })}
             </div>
             <p className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</p>
+            {role === "OPERATIONS" || role === "WAREHOUSE" ? (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--primary)]"
+                  checked={selected.has("FINANCIALS_VIEW")}
+                  onChange={(event) =>
+                    edit((event.target.checked ? tick : untick)(selected, ["FINANCIALS_VIEW"], requiresOf(options.modules)))
+                  }
+                />
+                <span>
+                  <span className="block text-sm font-medium">Show financials</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Prices, totals, deposits and payments. Off: none are shown, and quotation, finance and price editing
+                    boxes are unticked.
+                  </span>
+                </span>
+              </label>
+            ) : null}
           </fieldset>
         </div>
 
@@ -306,7 +325,7 @@ function UserForm({ user, options, onClose }: { user?: AdminUserView; options: A
                 </span>
                 <span>Managing users is for Admins only.</span>
               </p>
-              <AccessBoxes modules={options.modules} selected={selected} usual={usual} onChange={edit} />
+              <AccessBoxes modules={options.modules.filter((m) => m.title !== "Financials")} selected={selected} usual={usual} onChange={edit} />
             </div>
           </>
         )}

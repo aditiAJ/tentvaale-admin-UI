@@ -1,5 +1,6 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { Check, Pencil } from "lucide-react";
 import type { BundleView, MediaAsset } from "@/features/master-data/types";
 import { quantityLabel } from "@/features/master-data/storefront";
@@ -26,6 +27,7 @@ export function BundleDetailsDialog({
   /** Present only for someone who may edit; opens the bundle's edit dialog. */
   onEdit?: () => void;
 }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const pieces = bundle.components.reduce((sum, component) => sum + component.quantity, 0);
   const groups = groupBySection(bundle.components);
   const sectioned = groups.some((group) => group.name !== null);
@@ -51,7 +53,7 @@ export function BundleDetailsDialog({
       }
     >
       <div className="max-h-[65vh] space-y-5 overflow-y-auto pr-1">
-        <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg bg-muted/50 p-3">
+        <div className={seesMoney ? "flex flex-wrap items-end justify-between gap-3 rounded-lg bg-muted/50 p-3" : "hidden"}>
           <div>
             <p className="text-xs text-muted-foreground">Price (from, per event)</p>
             <p className="text-xl font-semibold text-primary tabular">{formatMoney(bundle.rentalRate)}</p>

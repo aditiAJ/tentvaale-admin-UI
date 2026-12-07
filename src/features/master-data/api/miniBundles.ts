@@ -45,6 +45,13 @@ export interface MiniBundleItem {
   swapOptions: MiniBundleSwap[];
 }
 
+/** Some of the items sold together under a name, at a discount of their own. */
+export interface MiniBundleCombination {
+  name: string;
+  discountPercent: number;
+  variantIds: string[];
+}
+
 export interface MiniBundle {
   id: string;
   name: string;
@@ -67,6 +74,7 @@ export interface MiniBundle {
   discountedPrice: number;
   /** Why it cannot be sold now, whatever its Active switch says. */
   unavailableReasons: string[];
+  combinations: MiniBundleCombination[];
 }
 
 export interface MiniBundleRequest {
@@ -85,6 +93,7 @@ export interface MiniBundleRequest {
   }[];
   discountPercent: number;
   hsnCode: string | null;
+  combinations: MiniBundleCombination[];
 }
 
 const RATE_FROM_WIRE: Record<"QTY" | "SQFT" | "RFT", RateType> = { QTY: "Qty", SQFT: "SqFt", RFT: "RFt" };
@@ -103,11 +112,12 @@ interface WireItem extends Omit<MiniBundleItem, "productId" | "variantId" | "rat
   swapOptions: WireSwap[];
 }
 
-interface WireMiniBundle extends Omit<MiniBundle, "id" | "subCategoryId" | "occasionIds" | "items"> {
+interface WireMiniBundle extends Omit<MiniBundle, "id" | "subCategoryId" | "occasionIds" | "items" | "combinations"> {
   id: Id;
   subCategoryId: Id;
   occasionIds: Id[];
   items: WireItem[];
+  combinations?: { name: string; discountPercent: number; variantIds: Id[] }[];
 }
 
 function fromWire(wire: WireMiniBundle): MiniBundle {
@@ -120,6 +130,7 @@ function fromWire(wire: WireMiniBundle): MiniBundle {
     description: wire.description ?? null,
     hsnCode: wire.hsnCode ?? null,
     occasionIds: wire.occasionIds.map(String),
+    combinations: (wire.combinations ?? []).map((c) => ({ ...c, variantIds: c.variantIds.map(String) })),
     items: wire.items.map((item) => ({
       ...item,
       productId: String(item.productId),
@@ -145,6 +156,7 @@ function toBody(request: MiniBundleRequest) {
     description: request.description || undefined,
     hsnCode: request.hsnCode || undefined,
     occasionIds: request.occasionIds.map(Number),
+    combinations: request.combinations.map((c) => ({ ...c, variantIds: c.variantIds.map(Number) })),
     items: request.items.map((item) => ({
       productId: Number(item.productId),
       variantId: variant(item.variantId),

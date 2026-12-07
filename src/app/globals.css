@@ -71,6 +71,13 @@
   --viz-stage-4: #184f95;
 }
 
+/* A side panel arriving from the right; see Dialog. */
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
 /* A sliding sheen for "a picture is arriving"; see FadeImg. Still for people who ask for less motion. */
 @keyframes shimmer {
   from {

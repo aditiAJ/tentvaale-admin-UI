@@ -1,9 +1,11 @@
 "use client";
 
+import { useCan } from "@/features/auth";
 import { AlertTriangle, Pencil } from "lucide-react";
 import type { MiniBundle } from "@/features/master-data/api/miniBundles";
 import { MiniBundleCover } from "@/features/master-data/components/MiniBundleCover";
 import { MediaThumb } from "@/features/master-data/components/MediaThumb";
+import { miniBundlePrice } from "@/features/master-data/miniBundlePrice";
 import { quantityLabel } from "@/features/master-data/storefront";
 import type { MediaAsset } from "@/features/master-data/types";
 import { formatMoney } from "@/lib/money";
@@ -30,6 +32,7 @@ export function MiniBundleDetailsDialog({
   /** Left out for someone who may not edit. */
   onEdit?: () => void;
 }) {
+  const seesMoney = useCan("FINANCIALS_VIEW");
   const saving = miniBundle.pricePerSet - miniBundle.discountedPrice;
   return (
     <Dialog
@@ -67,7 +70,7 @@ export function MiniBundleDetailsDialog({
       <div className="grid gap-4 sm:grid-cols-[14rem_1fr]">
         <MiniBundleCover images={miniBundle.images} alt={miniBundle.name} className="self-start rounded-lg border border-border" />
         <div className="space-y-3">
-          <div className="rounded-lg border border-border bg-muted/40 p-3">
+          <div className={seesMoney ? "rounded-lg border border-border bg-muted/40 p-3" : "hidden"}>
             <p className="text-xs text-muted-foreground">One set for one day</p>
             <p className="text-2xl font-semibold text-primary tabular">{rupees(miniBundle.discountedPrice)}</p>
             {saving > 0 ? (
@@ -101,7 +104,7 @@ export function MiniBundleDetailsDialog({
                     {off ? <Badge variant="destructive" className="ml-2 align-middle">Inactive</Badge> : null}
                   </p>
                   <p className="text-xs text-muted-foreground tabular">
-                    {quantityLabel(item.quantity, item.rateType)} × {rupees(item.dailyRate)} per day
+                    {quantityLabel(item.quantity, item.rateType)}{seesMoney ? ` × ${rupees(item.dailyRate)} per day` : ""}
                   </p>
                   {item.swapOptions.length > 0 ? (
                     <p className="mt-1 text-xs text-muted-foreground">
@@ -110,12 +113,45 @@ export function MiniBundleDetailsDialog({
                     </p>
                   ) : null}
                 </div>
-                <p className="shrink-0 text-sm font-medium tabular">{rupees(item.dailyRate * item.quantity)}</p>
+                {seesMoney ? <p className="shrink-0 text-sm font-medium tabular">{rupees(item.dailyRate * item.quantity)}</p> : null}
               </li>
             );
           })}
         </ul>
       </section>
+
+      {miniBundle.combinations.length > 0 ? (
+        <section aria-label="Combinations">
+          <h3 className="mb-1.5 text-sm font-semibold">Combinations</h3>
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {miniBundle.combinations.map((combination) => {
+              const items = miniBundle.items.filter((item) => combination.variantIds.includes(item.variantId));
+              const price = miniBundlePrice(
+                items.map((item) => ({ rate: item.dailyRate, quantity: item.quantity })),
+                Number(combination.discountPercent),
+              );
+              return (
+                <li key={combination.name} className="flex gap-3 p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{combination.name}</p>
+                    <p className="text-xs text-muted-foreground">{items.map(itemName).join(", ")}</p>
+                  </div>
+                  {seesMoney ? (
+                    <p className="shrink-0 text-right text-sm font-medium tabular">
+                      {rupees(price.discounted)}
+                      {combination.discountPercent ? (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {Number(combination.discountPercent)}% off
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       {miniBundle.highlights.length > 0 ? (
         <section aria-label="Highlights">
