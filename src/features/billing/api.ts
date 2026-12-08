@@ -133,6 +133,8 @@ export interface DocumentBody {
   lines?: { description: string; remark?: string; quantity: number; unit?: string; contents?: string; days: number; amount: number }[];
   itemsTotal?: number;
   discounts?: number;
+  /** Repaint charges: on top of the items, no GST (ADR-019). */
+  repaintCharges?: number;
   delivery?: number;
   tax?: {
     rate: number;

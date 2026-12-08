@@ -36,6 +36,7 @@ interface PlanItem {
   quantity: number;
   rentalDays: number;
   subEventIds: string[];
+  paint?: { colour: string } | null;
 }
 
 function ItemRows({ items }: { items: PlanItem[] }) {
@@ -48,6 +49,7 @@ function ItemRows({ items }: { items: PlanItem[] }) {
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{name}</span>
               {variant ? <Badge>{variant}</Badge> : null}
+              {item.paint ? <Badge>{item.paint.colour}</Badge> : null}
               {item.subEventIds.length > 1 ? <Badge variant="outline">Shared across functions</Badge> : null}
             </div>
             <span className="tabular w-16 shrink-0 text-right font-medium">× {item.quantity}</span>

@@ -30,6 +30,8 @@ interface WireMovedLine {
   quantity: number;
   notReturned?: number;
   notReturnedReason?: string | null;
+  colourId?: number | null;
+  colour?: string | null;
 }
 
 interface WireMovement {
@@ -67,6 +69,8 @@ function lineFromWire(line: WireMovedLine): MovedLineView {
     quantity: line.quantity,
     notReturned: line.notReturned ?? 0,
     notReturnedReason: line.notReturnedReason ?? null,
+    colourId: line.colourId == null ? null : String(line.colourId),
+    colour: line.colour ?? null,
   };
 }
 
@@ -134,6 +138,7 @@ export async function recordReturn(
         quantity: line.quantity,
         notReturned: line.notReturned,
         reason: line.reason || undefined,
+        colourId: line.colourId ? Number(line.colourId) : undefined,
       })),
     },
   });
@@ -155,6 +160,8 @@ export async function recordStockMovement(
         productId: Number(line.productId),
         variantId: line.variantId ? Number(line.variantId) : undefined,
         quantity: line.quantity,
+        colourId: line.colourId ? Number(line.colourId) : undefined,
+        paint: line.paint,
       })),
     },
   });

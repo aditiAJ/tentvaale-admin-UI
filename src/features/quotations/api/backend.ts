@@ -3,6 +3,7 @@ import { dispatchLine } from "@/features/quotations/dispatchLine";
 import type { DispatchDetails } from "@/features/quotations/types";
 import type { Money } from "@/lib/money";
 import type { RateType } from "@/features/master-data/storefront";
+import type { LinePaint } from "@/features/quotations/paint";
 import type {
   QuotationVersionView,
   CreateQuotationRequest,
@@ -47,6 +48,9 @@ interface WireLine {
   functionStartTime?: string | null;
   functionVenue?: string | null;
   remark?: string | null;
+  paint?: LinePaint | null;
+  /** The dispatch details' colour name. */
+  colour?: string | null;
   lengthFt?: number | null;
   widthFt?: number | null;
   bundleGroupId?: string | null;
@@ -73,6 +77,7 @@ interface WireQuotation {
   sourceReference?: string | null;
   validUntil?: string | null;
   subtotalAmount?: Money;
+  repaintAmount?: Money;
   deliveryCharge?: Money;
   transportationCharge?: Money;
   installationCharge?: Money;
@@ -124,6 +129,7 @@ function lineFromWire(line: WireLine): QuotationLineView {
     functionStartTime: line.functionStartTime,
     functionVenue: line.functionVenue,
     remark: line.remark,
+    paint: line.paint ?? null,
     lengthFt: line.lengthFt ?? null,
     widthFt: line.widthFt ?? null,
     bundleGroupId: line.bundleGroupId ?? null,
@@ -178,7 +184,7 @@ export async function getDispatchDetails(orderId: string, signal?: AbortSignal):
     venue: wire.venue ?? null,
     // The price fields are not sent; the line is read like any other and only the dispatch fields are kept.
     lines: wire.lines.map((line) =>
-      dispatchLine({ ...lineFromWire(line), setGroupId: line.setGroupId ?? null, setName: line.setName ?? null, sets: line.sets ?? null }),
+      dispatchLine({ ...lineFromWire(line), setGroupId: line.setGroupId ?? null, setName: line.setName ?? null, sets: line.sets ?? null, colour: line.colour ?? null }),
     ),
   };
 }
@@ -198,6 +204,7 @@ function fromWire(q: WireQuotation): QuotationView {
     sourceReference: q.sourceReference ?? null,
     validUntil: q.validUntil ?? null,
     subtotalAmount: q.subtotalAmount,
+    repaintAmount: q.repaintAmount,
     deliveryCharge: q.deliveryCharge,
     transportationCharge: q.transportationCharge,
     installationCharge: q.installationCharge,
@@ -261,6 +268,7 @@ export async function createQuotation(request: CreateQuotationRequest): Promise<
         rentalDays: line.rentalDays,
         unitRatePerDay: line.unitRatePerDay,
         remark: line.remark,
+        colourId: line.colourId,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
         ...functionBody(line),
@@ -297,6 +305,7 @@ export async function updateQuotation(
         rentalDays: line.rentalDays,
         unitRatePerDay: line.unitRatePerDay,
         remark: line.remark,
+        colourId: line.colourId,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
         ...functionBody(line),

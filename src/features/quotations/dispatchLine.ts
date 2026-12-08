@@ -4,10 +4,10 @@ import type { DispatchLine } from "@/features/quotations/types";
 export function dispatchLine(line: DispatchLine): DispatchLine {
   const {
     id, productId, variantId, productName, rateType, quantity, rentalDays, oneTime,
-    imageUrl, functionName, functionDate, functionStartTime, functionVenue, remark, setGroupId, setName, sets,
+    imageUrl, functionName, functionDate, functionStartTime, functionVenue, remark, setGroupId, setName, sets, colour,
   } = line;
   return {
     id, productId, variantId, productName, rateType, quantity, rentalDays, oneTime,
-    imageUrl, functionName, functionDate, functionStartTime, functionVenue, remark, setGroupId, setName, sets,
+    imageUrl, functionName, functionDate, functionStartTime, functionVenue, remark, setGroupId, setName, sets, colour,
   };
 }

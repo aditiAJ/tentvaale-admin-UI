@@ -27,6 +27,8 @@ export interface Source {
   unit: string | null;
   /** For an item of a Mini Bundle's sets: the group, and "Mandap (2 sets)". */
   set: { id: string; label: string } | null;
+  /** The colour a paintable item was ordered in; null for every other. */
+  colour: string | null;
 }
 
 const UNIT_OF = { SqFt: "SQ FT", SQFT: "SQ FT", RFt: "RFT", RFT: "RFT" } as const;
@@ -49,6 +51,7 @@ export function sourcesOf(
       image: l.oneTime || !l.productId ? null : pictureFor(l.productId, l.variantId, l.imageUrl),
       unit: unitFor(l.rateType ?? (l.productId ? rateOf.get(String(l.productId)) : null)),
       set: l.setGroupId ? { id: l.setGroupId, label: `${l.setName ?? "Mini Bundle"} (${setsLabel(l.sets ?? 1)})` } : null,
+      colour: l.colour ?? null,
     }));
   }
   return order.lines.map((l) => ({
@@ -61,6 +64,7 @@ export function sourcesOf(
     image: l.productId ? pictureFor(l.productId, l.variantId, null) : null,
     unit: l.productId ? unitFor(l.rateType ?? rateOf.get(String(l.productId))) : null,
     set: l.set ? { id: l.set.groupId, label: `${l.set.name} (${setsLabel(l.set.sets)})` } : null,
+    colour: l.paint?.colour ?? null,
   }));
 }
 
@@ -87,7 +91,8 @@ export async function buildDispatchDoc(
   const entry = (s: Source, quantity: number, location: string | null, note: string | null): DispatchEntry => {
     const [name, variant] = splitName(s.name);
     const partOf = s.set ? `Part of ${s.set.label}` : null;
-    return { name, variant, remark: s.remark, occasion: s.occasion, partOf, quantity, unit: s.unit, image: s.image, location, note };
+    // A paintable item has no variants, so its colour takes that place.
+    return { name, variant: s.colour ? `Colour: ${s.colour}` : variant, remark: s.remark, occasion: s.occasion, partOf, quantity, unit: s.unit, image: s.image, location, note };
   };
 
   for (const s of sources) {

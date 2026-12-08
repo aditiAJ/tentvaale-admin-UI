@@ -20,6 +20,7 @@ import {
   challanKeys,
   createChallan,
   rowIsFor,
+  sameStock,
   updateChallan,
   type Challan,
   type ChallanBoard,
@@ -28,8 +29,8 @@ import {
   type TransportMode,
 } from "./api";
 
-export const rowKey = (row: { warehouseId: number; productId: number; variantId: number | null }) =>
-  `${row.warehouseId}:${row.productId}:${row.variantId ?? ""}`;
+export const rowKey = (row: { warehouseId: number; productId: number; variantId: number | null; colourId?: number | null }) =>
+  `${row.warehouseId}:${row.productId}:${row.variantId ?? ""}:${row.colourId ?? ""}`;
 const count = (text: string | undefined) => (text && /^\d+$/.test(text.trim()) ? Number(text) : 0);
 
 /**
@@ -90,7 +91,7 @@ export function ChallanDialog({
     for (const line of existing?.lines ?? []) {
       const key =
         line.productId != null
-          ? rowKey({ warehouseId: line.warehouseId!, productId: line.productId, variantId: line.variantId })
+          ? rowKey({ warehouseId: line.warehouseId!, productId: line.productId, variantId: line.variantId, colourId: line.colourId })
           : `one:${line.orderLineId}`;
       quantities[key] = String(line.quantity + count(quantities[key]));
     }
@@ -117,8 +118,8 @@ export function ChallanDialog({
     for (const line of existing?.lines ?? []) {
       if (line.productId == null || line.warehouseId == null) continue;
       const group = groups.get(line.warehouseId) ?? { name: line.warehouseName ?? "Warehouse", rows: [] };
-      if (!group.rows.some((row) => row.productId === line.productId && row.variantId === line.variantId)) {
-        group.rows.push({ warehouseId: line.warehouseId, warehouseName: group.name, productId: line.productId, variantId: line.variantId, name: line.itemName, available: 0, onChallans: 0, free: 0 });
+      if (!group.rows.some((row) => row.productId === line.productId && row.variantId === line.variantId && (row.colourId ?? null) === (line.colourId ?? null))) {
+        group.rows.push({ warehouseId: line.warehouseId, warehouseName: group.name, productId: line.productId, variantId: line.variantId, colourId: line.colourId, name: line.itemName, available: 0, onChallans: 0, free: 0 });
       }
       groups.set(line.warehouseId, group);
     }
@@ -147,8 +148,12 @@ export function ChallanDialog({
     return item ? warehouses.flatMap(([, g]) => g.rows).filter((c) => rowIsFor(c, item)).reduce((sum, c) => sum + count(from[rowKey(c)]), 0) : 0;
   };
   /** The most this warehouse can put on this vehicle of this item, given what is typed elsewhere. */
-  const maxAt = (row: ChallanStockRow, from = qty) =>
-    Math.max(Math.min(row.free + mineOf(rowKey(row)), leftFor(row) - (typedFor(row, from) - count(from[rowKey(row)]))), 0);
+  const maxAt = (row: ChallanStockRow, from = qty) => {
+    // Colour rows of one product share the warehouse's free units.
+    const pool = warehouses.flatMap(([, g]) => g.rows).filter((c) => sameStock(c, row));
+    const shelf = row.free + pool.reduce((sum, c) => sum + mineOf(rowKey(c)) - (rowKey(c) === rowKey(row) ? 0 : count(from[rowKey(c)])), 0);
+    return Math.max(Math.min(shelf, leftFor(row) - (typedFor(row, from) - count(from[rowKey(row)]))), 0);
+  };
 
   const loadAll = (rows: ChallanStockRow[]) =>
     setQty((current) => {
@@ -202,8 +207,8 @@ export function ChallanDialog({
       if (key.startsWith("one:")) {
         lines.push({ orderLineId: key.slice(4), quantity: n });
       } else {
-        const [warehouseId, productId, variantId] = key.split(":");
-        lines.push({ warehouseId: Number(warehouseId), productId: Number(productId), variantId: variantId ? Number(variantId) : null, quantity: n });
+        const [warehouseId, productId, variantId, colourId] = key.split(":");
+        lines.push({ warehouseId: Number(warehouseId), productId: Number(productId), variantId: variantId ? Number(variantId) : null, colourId: colourId ? Number(colourId) : null, quantity: n });
       }
     }
     if (lines.length === 0) return setError("Choose at least one item to put on this vehicle.");

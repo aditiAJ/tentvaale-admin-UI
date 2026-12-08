@@ -2,11 +2,13 @@
 
 import { useCan } from "@/features/auth";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cancelOrder, completeOrder, orderKeys, startInstallation } from "@/features/orders/api";
 import type { OrderView } from "@/features/orders/types";
+import { previewRepaintCredit } from "@/features/orders/challans/paint";
+import { IS_MOCK } from "@/services/data-source";
 import { depositKeys } from "@/features/deposits/api";
 import type { DepositLedgerView } from "@/features/deposits/types";
 import { ApiError } from "@/services/api-client";
@@ -40,6 +42,15 @@ export function OrderActionDialog({
   const [reason, setReason] = useState("");
   const cancelling = action === "cancel";
   const installing = action === "start-installation";
+  // Paintable units never sent are credited as installation starts, so the amount is shown first.
+  const neverSent = installing && order.lines.some((line) => (line.repaint?.pending ?? 0) > 0);
+  const preview = useQuery({
+    queryKey: ["orders", order.id, "repaint-preview"],
+    queryFn: () => previewRepaintCredit(order.id, [], true),
+    enabled: neverSent && !IS_MOCK,
+    staleTime: 0,
+    gcTime: 0,
+  });
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -53,6 +64,9 @@ export function OrderActionDialog({
       queryClient.invalidateQueries({ queryKey: orderKeys.list });
       // Cancelling moves a held deposit to refund pending.
       queryClient.invalidateQueries({ queryKey: depositKeys.byOrder(order.id) });
+      // A repaint charge may have just been credited.
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      queryClient.invalidateQueries({ queryKey: ["credit-notes"] });
       toast.success(
         `${updated.orderNumber} ${cancelling ? "cancelled" : installing ? "moved to installation" : "completed"}`,
       );
@@ -89,7 +103,7 @@ export function OrderActionDialog({
           </Button>
           <Button
             variant={cancelling ? "destructive" : "default"}
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || (neverSent && preview.isFetching)}
             onClick={() => {
               setError(null);
               mutation.mutate();
@@ -103,6 +117,11 @@ export function OrderActionDialog({
     >
       <div className="space-y-4">
         {error ? <Alert tone="error" title={error} /> : null}
+        {neverSent && preview.data && Number(preview.data.credit?.amount) > 0 ? (
+          <Alert tone="warning" title={`${formatMoney(preview.data.credit)} will be credited to the customer`}>
+            Some paintable items were never sent, so their repaint charge is not due. This can&apos;t be undone.
+          </Alert>
+        ) : null}
 
         {cancelling ? (
           <Field label="Reason" hint="Optional. Kept on the order.">

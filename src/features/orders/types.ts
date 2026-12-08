@@ -41,6 +41,10 @@ export interface OrderLineView {
   lineTotal: Money;
   /** What the line is for, as written on the quotation. */
   remark?: string | null;
+  /** Set on a paintable line: its colour and repaint charge as quoted. */
+  paint?: import("@/features/quotations/paint").LinePaint | null;
+  /** What became of the repaint charge, in units; absent unless the line is paintable. */
+  repaint?: { waived: number; notSent: number; charged: number; pending: number } | null;
   /** What the quantity counts; null on an order made before it was recorded (the product says, then). */
   rateType?: "QTY" | "SQFT" | "RFT" | null;
   /** Set on an item of a Mini Bundle's sets: the group it is shown under. */
@@ -61,6 +65,8 @@ export interface OrderView {
   eventDate: string | null;
   status: OrderStatus;
   totalAmount: Money;
+  /** Repaint charges as quoted; no GST, so not part of the taxable amount. */
+  repaintAmount?: Money;
   securityDeposit: Money;
   sourceReference: string | null;
   createdAt?: string | null;

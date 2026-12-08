@@ -872,6 +872,7 @@ function OrderLines({
                       <span className="font-medium">{name}</span>
                       {variant ? <Badge className="ml-1.5 align-middle">{variant}</Badge> : null}
                       {!line.productId ? <Badge className="ml-1.5 align-middle">One-time</Badge> : null}
+                      {line.paint ? <Badge className="ml-1.5 align-middle">{line.paint.colour}</Badge> : null}
                       {line.remark ? <span className="block text-xs italic text-muted-foreground">{line.remark}</span> : null}
                     </div>
                   </div>
@@ -887,7 +888,24 @@ function OrderLines({
                     <TD className="text-right tabular">{progress?.returned ?? ""}</TD>
                   </>
                 ) : null}
-                <TD className="text-right tabular font-medium">{seesMoney ? formatMoney(line.lineTotal) : null}</TD>
+                <TD className="text-right tabular font-medium">
+                  {seesMoney ? formatMoney(line.lineTotal) : null}
+                  {seesMoney && line.paint ? (
+                    <span className="block text-xs font-normal text-muted-foreground">+ {formatMoney({ amount: line.paint.amount, currency: "INR" })} repaint</span>
+                  ) : null}
+                  {line.repaint && line.repaint.waived + line.repaint.notSent + line.repaint.charged > 0 ? (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {[
+                        line.repaint.waived ? `${line.repaint.waived} already the colour` : null,
+                        line.repaint.notSent ? `${line.repaint.notSent} not sent` : null,
+                        line.repaint.charged ? `${line.repaint.charged} charged` : null,
+                        line.repaint.pending ? `${line.repaint.pending} pending` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  ) : null}
+                </TD>
               </TR>
               </Fragment>
             );

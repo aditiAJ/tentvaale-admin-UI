@@ -20,6 +20,8 @@ interface WireLine {
   rentalDays: number;
   lineTotal: Money;
   remark?: string | null;
+  paint?: import("@/features/quotations/paint").LinePaint | null;
+  repaint?: { waived: number; notSent: number; charged: number; pending: number } | null;
   rateType?: "QTY" | "SQFT" | "RFT" | null;
   set?: { groupId: string; name: string; discountPercent: number; miniBundle: { sets: number } } | null;
 }
@@ -35,6 +37,7 @@ interface WireOrder {
   eventDate?: string | null;
   status: OrderStatus;
   totalAmount: Money;
+  repaintAmount?: Money;
   securityDeposit: Money;
   sourceReference?: string | null;
   createdAt?: string | null;
@@ -57,6 +60,8 @@ function lineFromWire(line: WireLine): OrderLineView {
     rentalDays: line.rentalDays,
     lineTotal: line.lineTotal,
     remark: line.remark,
+    paint: line.paint ?? null,
+    repaint: line.repaint ?? null,
     rateType: line.rateType ?? null,
     set: line.set
       ? { groupId: line.set.groupId, name: line.set.name, discountPercent: line.set.discountPercent, sets: line.set.miniBundle.sets }
@@ -76,6 +81,7 @@ function fromWire(o: WireOrder): OrderView {
     eventDate: o.eventDate ?? null,
     status: o.status,
     totalAmount: o.totalAmount,
+    repaintAmount: o.repaintAmount,
     securityDeposit: o.securityDeposit,
     sourceReference: o.sourceReference ?? null,
     createdAt: o.createdAt ?? null,

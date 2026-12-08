@@ -58,7 +58,9 @@ export function ReturnGoodsFields({
   );
 
   const out = fulfilment.outstanding;
-  const keyOf = (e: (typeof out)[number]) => `${e.warehouseId}:${e.productId}:${e.variantId ?? ""}`;
+  const keyOf = (e: (typeof out)[number]) => `${e.warehouseId}:${e.productId}:${e.variantId ?? ""}:${e.colourId ?? ""}`;
+  const colourName = (e: (typeof out)[number]) =>
+    order.lines.find((l) => l.productId === e.productId && String(l.paint?.colourId ?? "") === e.colourId)?.paint?.colour;
   const [rows, setRows] = useState<Record<string, Row>>(() =>
     Object.fromEntries(out.map((e) => [keyOf(e), { back: String(e.quantity), reason: "", note: "" }])),
   );
@@ -111,6 +113,7 @@ export function ReturnGoodsFields({
         warehouseId: e.warehouseId,
         productId: e.productId,
         variantId: e.variantId,
+        colourId: e.colourId,
         quantity: back + notReturned,
         notReturned,
         reason: notReturned > 0 ? (note.trim() ? `${reason}: ${note.trim()}` : reason) : undefined,
@@ -179,6 +182,7 @@ export function ReturnGoodsFields({
                   <p className="truncate text-sm font-medium">
                     {product?.name ?? orderNames.get(e.productId) ?? e.productId}
                     {variant ? <span className="font-normal text-muted-foreground"> · {variant}</span> : null}
+                    {colourName(e) ? <span className="font-normal text-muted-foreground"> · {colourName(e)}</span> : null}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {e.quantity} out · from{" "}

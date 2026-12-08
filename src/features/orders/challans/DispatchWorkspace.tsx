@@ -50,6 +50,7 @@ import {
   markNotDeliverable,
   removeNotDeliverable,
   rowIsFor,
+  sameStock,
   useChallanBoard,
   vehicleLine,
   type Challan,
@@ -113,7 +114,9 @@ export function DispatchWorkspace({ order, venue }: { order: OrderView; venue: s
     const item = itemOf(row);
     if (!item) return 0;
     const elsewhere = data.stock.filter((other) => other !== row && rowIsFor(other, item)).reduce((s, other) => s + num(from[rowKey(other)]), 0);
-    return Math.max(Math.min(row.free, item.left - elsewhere), 0);
+    // Colour rows of one product share the warehouse's free units.
+    const shared = data.stock.filter((other) => other !== row && sameStock(other, row)).reduce((s, other) => s + num(from[rowKey(other)]), 0);
+    return Math.max(Math.min(row.free - shared, item.left - elsewhere), 0);
   };
 
   /** A product is set aside for the whole order, not per warehouse: the order item a stock row belongs to. */
@@ -125,6 +128,7 @@ export function DispatchWorkspace({ order, venue }: { order: OrderView; venue: s
           left: item.left,
           productId: item.productId,
           variantId: item.variantId,
+          colourId: item.colourId,
           keys: data.stock.filter((other) => rowIsFor(other, item)).map(rowKey),
         }
       : null;
@@ -490,6 +494,7 @@ interface MarkTarget {
   left: number;
   productId?: number;
   variantId?: number | null;
+  colourId?: number | null;
   orderLineId?: string;
   keys: string[];
 }
@@ -866,6 +871,7 @@ function MarkDialog({ orderId, target, onClose, onDone }: { orderId: string; tar
       markNotDeliverable(orderId, {
         productId: target.productId,
         variantId: target.variantId,
+        colourId: target.colourId,
         orderLineId: target.orderLineId,
         quantity: num(quantity),
         remark: remark.trim(),

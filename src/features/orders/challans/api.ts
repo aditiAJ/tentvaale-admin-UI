@@ -21,6 +21,8 @@ export const NOT_LOADED_LABEL: Record<NotLoadedReason, string> = {
 export interface ChallanItem {
   productId: number;
   variantId: number | null;
+  /** A paintable item's colour (the name already says it); absent for every other. */
+  colourId?: number | null;
   name: string;
   ordered: number;
   dispatched: number;
@@ -42,6 +44,7 @@ export interface ChallanOneTimeItem {
 /** Pieces set aside as not deliverable, with the remark why. */
 export interface NotDeliverableMark {
   id: string;
+  colourId?: number | null;
   productId: number | null;
   variantId: number | null;
   orderLineId: string | null;
@@ -54,6 +57,8 @@ export interface NotDeliverableMark {
 
 /** What one warehouse can still give this order of one product: `free` = available less this order's open challans. */
 export interface ChallanStockRow {
+  /** Units of one product are shared by its colour rows: `free` is for all of them together. */
+  colourId?: number | null;
   warehouseId: number;
   warehouseName: string;
   productId: number;
@@ -66,6 +71,10 @@ export interface ChallanStockRow {
 
 export interface ChallanLine {
   id: string;
+  colourId?: number | null;
+  colour?: string | null;
+  /** Set once loaded: how many needed no painting. */
+  alreadyInColour?: number | null;
   warehouseId: number | null;
   warehouseName: string | null;
   productId: number | null;
@@ -133,11 +142,11 @@ export interface ChallanRequest {
   dispatchOn?: string | null;
   dispatchTime?: string;
   notes?: string;
-  lines: { warehouseId?: number; productId?: number; variantId?: number | null; orderLineId?: string; quantity: number }[];
+  lines: { warehouseId?: number; productId?: number; variantId?: number | null; colourId?: number | null; orderLineId?: string; quantity: number }[];
 }
 
 export interface AcceptRequest {
-  lines: { lineId: string; loadedQuantity: number; reason?: NotLoadedReason | null; note?: string }[];
+  lines: { lineId: string; loadedQuantity: number; reason?: NotLoadedReason | null; note?: string; paint?: import("./paint").PaintAnswerRequest }[];
   dispatchWithoutPayment: boolean;
 }
 
@@ -169,7 +178,7 @@ export function acceptChallan(challanId: string, request: AcceptRequest): Promis
 /** A product as the board lists it (`productId`, `variantId`), or a one-time item (`orderLineId`). */
 export function markNotDeliverable(
   orderId: string,
-  request: { productId?: number; variantId?: number | null; orderLineId?: string; quantity: number; remark: string },
+  request: { productId?: number; variantId?: number | null; colourId?: number | null; orderLineId?: string; quantity: number; remark: string },
 ): Promise<NotDeliverableMark> {
   return apiFetch<NotDeliverableMark>(`${BASE}/orders/${orderId}/not-deliverable`, { method: "POST", body: request });
 }
@@ -194,7 +203,11 @@ export const liveChallans = (board: ChallanBoard | undefined) =>
 
 /** Whether a warehouse stock row is for this item of the order (a product-level item takes any variant). */
 export const rowIsFor = (row: ChallanStockRow, item: ChallanItem) =>
-  row.productId === item.productId && (item.variantId === null || row.variantId === item.variantId);
+  row.productId === item.productId && (item.variantId == null || row.variantId === item.variantId) && (row.colourId ?? null) === (item.colourId ?? null);
+
+/** Whether two rows draw on the same units on the shelf (colour rows of one product do). */
+export const sameStock = (a: ChallanStockRow, b: ChallanStockRow) =>
+  a.warehouseId === b.warehouseId && a.productId === b.productId && (a.variantId ?? null) === (b.variantId ?? null);
 
 /** "GJ06 AB 1234 · Tempo" or the porter: what the vehicle is, in one line. */
 export function vehicleLine(challan: Challan, typeLabel: (code: string | null) => string | null): string {

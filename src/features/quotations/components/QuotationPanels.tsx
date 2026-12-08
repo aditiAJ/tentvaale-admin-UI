@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { setsLabel } from "@/features/quotations/setRows";
 import { listQuotationVersions, quotationKeys } from "@/features/quotations/api";
 import { discountSuffix } from "@/features/quotations/discount";
+import { paintMoney, repaintOf } from "@/features/quotations/paint";
 import { IS_MOCK } from "@/services/data-source";
 import { formatMoney } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
@@ -47,12 +48,14 @@ export function QuotationVersions({ quotationId }: { quotationId: string }) {
                     {line.productName} × {line.quantity}
                     {line.rateType === "RFT" ? " running ft" : line.rateType === "SQFT" ? " sq ft" : ""} for {line.rentalDays} day
                     {line.rentalDays === 1 ? "" : "s"}
+                    {line.paint ? ` · ${line.paint.colour}, + ${paintMoney(line.paint.amount)} repaint` : ""}
                   </span>
                   <span className="tabular">{formatMoney(line.lineTotal)}</span>
                 </p>
                 </Fragment>
               ))}
               <p className="pt-1">
+                {repaintOf(version.lines) > 0 ? `Repaint ${paintMoney(repaintOf(version.lines))} · ` : ""}
                 Delivery {formatMoney(version.deliveryCharge)} · Transportation {formatMoney(version.transportationCharge)} ·
                 Installation {formatMoney(version.installationCharge)} · Discount {formatMoney(version.discountAmount)}
                 {discountSuffix(version.discountType, version.discountPercent)} ·

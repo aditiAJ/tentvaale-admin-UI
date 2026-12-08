@@ -20,6 +20,9 @@ export interface MovedLineView {
   /** On a return: how many of `quantity` did not come back, and why. */
   notReturned?: number;
   notReturnedReason?: string | null;
+  /** The colour that went out or came back, for a paintable item. */
+  colourId?: string | null;
+  colour?: string | null;
 }
 
 /** One line of a return. `quantity` is every piece settled, `notReturned` of them did not come back. */
@@ -30,6 +33,7 @@ export interface ReturnLineRequest {
   quantity: number;
   notReturned: number;
   reason?: string;
+  colourId?: string | null;
 }
 
 /**
@@ -96,6 +100,9 @@ export interface RecordMovementLineRequest {
   productId: string;
   variantId?: string | null;
   quantity: number;
+  colourId?: string | null;
+  /** Asked as a paintable item is dispatched (ADR-019). */
+  paint?: import("@/features/orders/challans/paint").PaintAnswerRequest;
 }
 
 /**

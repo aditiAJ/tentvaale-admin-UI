@@ -12,6 +12,7 @@ export { AvailabilityPage } from "./components/AvailabilityPage";
 export { StockTransfersPage } from "./components/StockTransfersPage";
 export { NewStockTransferPage } from "./components/NewStockTransferPage";
 export { StockTransferDetail } from "./components/StockTransferDetail";
+export { RepaintPage } from "./components/RepaintPage";
 export type {
   StockMovementView,
   StockMovementRow,

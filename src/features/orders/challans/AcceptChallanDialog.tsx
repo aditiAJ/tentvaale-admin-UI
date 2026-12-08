@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { QuantityStepper } from "./QuantityStepper";
+import { CreditWarning, EMPTY_PAINT, PaintQuestions, paintAnswer, previewRepaintCredit, usePaintOptions, type PaintAnswerRequest, type PaintValue } from "./paint";
+import type { Money } from "@/lib/money";
 import { NOT_LOADED_LABEL, acceptChallan, type Challan, type NotLoadedReason } from "./api";
 
 type Row = { all: boolean; loaded: string; reason: NotLoadedReason | ""; note: string };
@@ -42,25 +44,38 @@ export function AcceptChallanDialog({
     Object.fromEntries(challan.lines.map((line) => [line.id, { all: true, loaded: "", reason: "", note: "" }])),
   );
   const [error, setError] = useState<string | null>(null);
+  const painted = challan.lines.some((line) => line.colourId != null);
+  const options = usePaintOptions(orderId, painted);
+  const optionOf = (productId: number | null) => options.data?.find((o) => o.productId === productId);
+  const [paint, setPaint] = useState<Record<string, PaintValue>>({});
+  /** The credit waiting for a second press; cleared whenever an answer changes. */
+  const [credit, setCredit] = useState<Money | null>(null);
+  const [checking, setChecking] = useState(false);
   // Only stock leaving waits for payment; other items alone move no stock.
   const holdsForPayment = Boolean(paymentBlocker) && challan.lines.some((line) => line.productId != null);
-  const change = (id: string, patch: Partial<Row>) => setRows((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+  const change = (id: string, patch: Partial<Row>) => {
+    setCredit(null);
+    setRows((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+  };
   const loadedOf = (id: string, quantity: number) => (rows[id].all ? quantity : Number(rows[id].loaded || 0));
   const missing = challan.lines.filter((line) => !rows[line.id].all).length;
 
   const accept = useMutation({
-    mutationFn: (dispatchWithoutPayment: boolean) =>
+    mutationFn: ({ dispatchWithoutPayment, answers }: { dispatchWithoutPayment: boolean; answers: Record<string, PaintAnswerRequest> }) =>
       acceptChallan(challan.id, {
         dispatchWithoutPayment,
         lines: challan.lines.map((line) => {
           const row = rows[line.id];
-          return { lineId: line.id, loadedQuantity: loadedOf(line.id, line.quantity), reason: row.all ? null : row.reason || null, note: row.note };
+          return { lineId: line.id, loadedQuantity: loadedOf(line.id, line.quantity), reason: row.all ? null : row.reason || null, note: row.note, paint: answers[line.id] };
         }),
       }),
     onSuccess: () => {
       // The order, its movements and its vehicles all changed.
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      // A repaint charge may have just been credited.
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      queryClient.invalidateQueries({ queryKey: ["credit-notes"] });
       toast.success("Loading confirmed", { description: `The items on ${challan.challanNumber} are now marked as sent.` });
       onClose();
       onAccepted?.();
@@ -70,7 +85,7 @@ export function AcceptChallanDialog({
     onError: (e) => setError(e instanceof ApiError ? e.message : "Could not confirm. Please try again."),
   });
 
-  function go(dispatchWithoutPayment: boolean) {
+  async function go(dispatchWithoutPayment: boolean) {
     setError(null);
     for (const line of challan.lines) {
       const row = rows[line.id];
@@ -83,7 +98,30 @@ export function AcceptChallanDialog({
     if (challan.lines.every((line) => loadedOf(line.id, line.quantity) === 0)) {
       return setError("Nothing went on this vehicle. Use Remove on the vehicle instead.");
     }
-    accept.mutate(dispatchWithoutPayment);
+    const answers: Record<string, PaintAnswerRequest> = {};
+    for (const line of challan.lines) {
+      const loaded = loadedOf(line.id, line.quantity);
+      if (line.colourId == null || loaded === 0) continue;
+      if (!options.data) return setError("The colour counts are still loading; try again.");
+      const result = paintAnswer(paint[line.id] ?? EMPTY_PAINT, loaded, optionOf(line.productId), line.itemName);
+      if (result.error !== undefined) return setError(result.error);
+      answers[line.id] = result.answer;
+    }
+    const waived = challan.lines
+      .filter((line) => (answers[line.id]?.alreadyInColour ?? 0) > 0)
+      .map((line) => ({ productId: line.productId!, colourId: line.colourId!, waived: answers[line.id].alreadyInColour }));
+    if (waived.length && !credit) {
+      setChecking(true);
+      try {
+        const preview = await previewRepaintCredit(orderId, waived);
+        if (Number(preview.credit?.amount) > 0) return setCredit(preview.credit);
+      } catch (e) {
+        return setError(e instanceof ApiError ? e.message : "Could not work out the credit. Please try again.");
+      } finally {
+        setChecking(false);
+      }
+    }
+    accept.mutate({ dispatchWithoutPayment, answers });
   }
 
   return (
@@ -99,15 +137,16 @@ export function AcceptChallanDialog({
           <Button variant="outline" onClick={onClose} disabled={accept.isPending}>
             {holdsForPayment ? "Wait for payment" : "Not yet"}
           </Button>
-          <Button onClick={() => go(holdsForPayment)} disabled={accept.isPending}>
-            {accept.isPending ? <Loader2 className="animate-spin" /> : <Check />}
-            {holdsForPayment ? "Yes, send without payment" : missing ? "Confirm and send the rest" : "Yes, all loaded"}
+          <Button onClick={() => go(holdsForPayment)} disabled={accept.isPending || checking}>
+            {accept.isPending || checking ? <Loader2 className="animate-spin" /> : <Check />}
+            {credit ? "Confirm with this credit" : holdsForPayment ? "Yes, send without payment" : missing ? "Confirm and send the rest" : "Yes, all loaded"}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         {error ? <Alert tone="error" title={error} /> : null}
+        {credit ? <CreditWarning credit={credit} /> : null}
         {holdsForPayment ? (
           <div className="flex gap-3 rounded-xl border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] p-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[var(--warning)]" />
@@ -128,7 +167,7 @@ export function AcceptChallanDialog({
             return (
               <li key={line.id} className={cn("rounded-xl border p-3", row.all ? "border-border" : "border-[var(--warning)]")}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-48 flex-1">
                     <span className="block text-sm font-semibold">{line.itemName}</span>
                     <span className="block text-xs text-muted-foreground">
                       {line.quantity} on the challan{line.warehouseName ? ` · from ${line.warehouseName}` : ""}
@@ -196,6 +235,24 @@ export function AcceptChallanDialog({
                       ) : null}
                     </div>
                     <p className="text-xs text-muted-foreground">What stays behind can go on another vehicle later.</p>
+                  </div>
+                ) : null}
+
+                {line.colourId != null && loadedOf(line.id, line.quantity) > 0 ? (
+                  <div className="mt-3">
+                    <PaintQuestions
+                      name={line.itemName}
+                      colourId={line.colourId}
+                      quantity={loadedOf(line.id, line.quantity)}
+                      warehouseId={line.warehouseId}
+                      option={optionOf(line.productId)}
+                      value={paint[line.id] ?? EMPTY_PAINT}
+                      disabled={accept.isPending}
+                      onChange={(value) => {
+                        setCredit(null);
+                        setPaint((current) => ({ ...current, [line.id]: value }));
+                      }}
+                    />
                   </div>
                 ) : null}
               </li>
