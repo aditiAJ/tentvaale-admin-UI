@@ -131,6 +131,7 @@ export async function buildQuotationDoc(
     discount: amount(q.discountAmount),
     discountLabel: discountLabel(q.discountType, q.discountPercent),
     repaint: amount(q.repaintAmount),
+    roundOff: amount(q.roundOffAmount),
     taxable: tax ? amount(tax.taxableAmount) : null,
     taxes: !tax
       ? []

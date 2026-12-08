@@ -102,6 +102,8 @@ export interface QuotationDoc {
   discountLabel?: string;
   /** Repaint charges together: on top of the items, never discounted, no GST. */
   repaint?: number;
+  /** What made the total a whole rupee, already inside it; may be negative. */
+  roundOff?: number;
   taxable: number | null;
   taxes: { label: string; amount: number }[];
   delivery: number;
@@ -726,6 +728,7 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
               {doc.delivery > 0 ? <Row s={s} label="Delivery" value={number(doc.delivery)} /> : null}
               {doc.transportation > 0 ? <Row s={s} label="Transportation" value={number(doc.transportation)} /> : null}
               {doc.installation > 0 ? <Row s={s} label="Installation" value={number(doc.installation)} /> : null}
+              {doc.roundOff ? <Row s={s} label="Round Off" value={`${doc.roundOff > 0 ? "+" : "−"} ${number(Math.abs(doc.roundOff))}`} /> : null}
               <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 4, paddingTop: 4 }}>
                 <Row s={s} label={doc.deposit.label} value={number(doc.deposit.amount)} />
               </View>
@@ -981,6 +984,7 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                   {doc.delivery > 0 ? <Row s={s} label="Delivery" value={rupees(doc.delivery)} /> : null}
                   {doc.transportation > 0 ? <Row s={s} label="Transportation" value={rupees(doc.transportation)} /> : null}
                   {doc.installation > 0 ? <Row s={s} label="Installation" value={rupees(doc.installation)} /> : null}
+                  {doc.roundOff ? <Row s={s} label="Round Off" value={`${doc.roundOff > 0 ? "+" : "−"} ${rupees(Math.abs(doc.roundOff))}`} /> : null}
                 </View>
                 <View style={{ flexDirection: "row", marginTop: 6, borderWidth: 1, borderColor: c.gold }}>
                   <Text style={{ flex: 1, backgroundColor: c.soft, color: c.gold, fontWeight: 700, paddingVertical: 6, paddingHorizontal: 8 }}>GRAND TOTAL</Text>

@@ -73,6 +73,7 @@ export interface InvoiceBody {
     installationAndDismantling: number;
     securityDeposit: number;
     creditNotesApplied?: number;
+    roundOff?: number | null;
     grandTotal: number;
     amountInWords: string;
   };
@@ -165,6 +166,7 @@ export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc
       installationAndDismantling: sm.installationAndDismantling,
       securityDeposit: sm.securityDeposit,
       creditNotesApplied: sm.creditNotesApplied ?? 0,
+      roundOff: sm.roundOff ?? null,
       grandTotal: sm.grandTotal,
     },
     amountInWords: sm.amountInWords,

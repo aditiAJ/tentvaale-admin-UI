@@ -93,6 +93,8 @@ export interface InvoiceDoc {
     installationAndDismantling: number;
     securityDeposit: number;
     creditNotesApplied: number;
+    /** What made the total a whole rupee, already inside grandTotal; null when nothing was rounded. */
+    roundOff?: number | null;
     grandTotal: number;
   };
   amountInWords: string;
@@ -495,8 +497,9 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
               {t.transportationAndHandling > 0 ? <SummaryRow label="Transportation & Handling" value={money(t.transportationAndHandling)} /> : null}
               {t.installationAndDismantling > 0 ? <SummaryRow label="Installation & Dismantling" value={money(t.installationAndDismantling)} /> : null}
               {t.securityDeposit > 0 ? <SummaryRow label="Refundable Security Deposit" value={money(t.securityDeposit)} /> : null}
+              {t.roundOff ? <SummaryRow label="Round Off" value={`${t.roundOff > 0 ? "+" : "−"} ${money(Math.abs(t.roundOff))}`} /> : null}
               <View style={s.grand} wrap={false}>
-                <Text style={s.grandLabel}>GRAND TOTAL</Text>
+                <Text style={s.grandLabel}>FINAL INVOICE AMOUNT</Text>
                 <Text style={s.grandValue}>₹ {money(t.grandTotal)}</Text>
               </View>
               {t.creditNotesApplied > 0 ? (
