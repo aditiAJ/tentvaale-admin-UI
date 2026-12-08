@@ -566,7 +566,9 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   const repaintEstimate = watchedLines.reduce((running, line) => running + repaintCharge(line), 0);
   const taxable = Math.max(itemsEstimate - bundleDiscounts - discountEstimate, 0);
   const gst = gstOn(taxable, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
-  const estimate = taxable + (gst?.total ?? 0) + repaintEstimate + watchedDelivery + watchedTransportation + watchedInstallation;
+  const calculatedPaise = Math.round((taxable + (gst?.total ?? 0) + repaintEstimate + watchedDelivery + watchedTransportation + watchedInstallation) * 100);
+  const estimate = Math.round(calculatedPaise / 100);
+  const roundOffEstimate = (estimate * 100 - calculatedPaise) / 100;
 
   // The Inventory column: each line's stock on the event date, asked for once typing has paused. A one-time line has no
   // stock and is always available; a line with no product yet, or a product with variants and none chosen, waits.
@@ -1810,6 +1812,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             {watchedDelivery + watchedTransportation + watchedInstallation > 0 ? (
               <EstimateRow label="Delivery & installation (no GST)" amount={watchedDelivery + watchedTransportation + watchedInstallation} />
             ) : null}
+            {roundOffEstimate !== 0 ? <EstimateRow label="Round off" amount={roundOffEstimate} /> : null}
             <div className="flex items-baseline justify-between gap-6 border-t border-border pt-1">
               <span className="text-muted-foreground">Estimated total</span>
               <span className="tabular text-lg font-semibold">{formatMoney({ amount: estimate, currency: "INR" })}</span>

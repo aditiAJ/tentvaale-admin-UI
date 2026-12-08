@@ -211,6 +211,12 @@ export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
         ]
       : [{ label: "GST", value: "Not set", muted: true }]),
     ...(isPositive(q.repaintAmount) ? [{ label: "Repaint charges (no GST)", value: formatMoney(q.repaintAmount) }] : []),
+    ...(q.roundOffAmount && Number(q.roundOffAmount.amount) !== 0
+      ? [{
+          label: "Round off",
+          value: `${Number(q.roundOffAmount.amount) > 0 ? "+" : "−"}${formatMoney({ ...q.roundOffAmount, amount: Math.abs(Number(q.roundOffAmount.amount)) })}`,
+        }]
+      : []),
     { label: "Total", value: formatMoney(q.totalAmount), strong: true },
     q.depositWaiver?.waived
       ? { label: "Security deposit", value: `Waived (${formatMoney(q.depositWaiver.amount)})`, muted: true }

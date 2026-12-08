@@ -145,6 +145,8 @@ export interface QuotationView {
   lines: QuotationLineView[];
   /** Repaint charges together; no GST, so not part of the taxable amount. */
   repaintAmount?: Money;
+  /** What made the total a whole rupee, already inside it; may be negative. */
+  roundOffAmount?: Money;
 }
 
 /** One requested line. Mirrors QuotationAdminController.LineRequest. */

@@ -78,6 +78,7 @@ interface WireQuotation {
   validUntil?: string | null;
   subtotalAmount?: Money;
   repaintAmount?: Money;
+  roundOffAmount?: Money;
   deliveryCharge?: Money;
   transportationCharge?: Money;
   installationCharge?: Money;
@@ -205,6 +206,7 @@ function fromWire(q: WireQuotation): QuotationView {
     validUntil: q.validUntil ?? null,
     subtotalAmount: q.subtotalAmount,
     repaintAmount: q.repaintAmount,
+    roundOffAmount: q.roundOffAmount,
     deliveryCharge: q.deliveryCharge,
     transportationCharge: q.transportationCharge,
     installationCharge: q.installationCharge,
