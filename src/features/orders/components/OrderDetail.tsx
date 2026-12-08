@@ -859,6 +859,7 @@ function OrderLines({
                   sets={set.sets}
                   days={line.rentalDays}
                   discountPercent={set.discountPercent}
+                  note={set.note}
                   lineTotals={lines.filter((l) => l.set?.groupId === set.groupId).map((l) => Number(l.lineTotal?.amount ?? 0))}
                   before={0}
                   between={fulfilment ? 5 : 3}

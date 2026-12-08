@@ -23,7 +23,12 @@ interface WireLine {
   paint?: import("@/features/quotations/paint").LinePaint | null;
   repaint?: { waived: number; notSent: number; charged: number; pending: number } | null;
   rateType?: "QTY" | "SQFT" | "RFT" | null;
-  set?: { groupId: string; name: string; discountPercent: number; miniBundle: { sets: number } } | null;
+  set?: {
+    groupId: string;
+    name: string;
+    discountPercent: number;
+    miniBundle: { sets: number; customerNote?: string | null };
+  } | null;
 }
 
 interface WireOrder {
@@ -64,7 +69,13 @@ function lineFromWire(line: WireLine): OrderLineView {
     repaint: line.repaint ?? null,
     rateType: line.rateType ?? null,
     set: line.set
-      ? { groupId: line.set.groupId, name: line.set.name, discountPercent: line.set.discountPercent, sets: line.set.miniBundle.sets }
+      ? {
+          groupId: line.set.groupId,
+          name: line.set.name,
+          discountPercent: line.set.discountPercent,
+          sets: line.set.miniBundle.sets,
+          note: line.set.miniBundle.customerNote ?? null,
+        }
       : null,
   };
 }

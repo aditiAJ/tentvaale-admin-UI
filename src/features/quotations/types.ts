@@ -67,7 +67,16 @@ export interface QuotationLineView {
   bundleName?: string | null;
   bundleDiscountPercent?: number | null;
   /** Set when the line is part of a Mini Bundle's sets, which are quoted and changed only as a whole. */
-  miniBundle?: { miniBundleId: string; sets: number; quantityPerSet: number; imageUrl?: string | null } | null;
+  miniBundle?: {
+    miniBundleId: string;
+    sets: number;
+    quantityPerSet: number;
+    imageUrl?: string | null;
+    /** The combination quoted, "0" for the full set; null on older lines. */
+    optionId?: string | null;
+    /** What the customer asks about the set. */
+    customerNote?: string | null;
+  } | null;
 }
 
 /**
@@ -90,6 +99,9 @@ export interface MiniBundleSetRequest extends FunctionFields {
   rentalDays: number;
   /** Items to quote as one of the offered alternatives. */
   swaps: { productId: string; variantId: string; toProductId: string; toVariantId: string }[];
+  /** The combination to quote; left out is the full set. */
+  combinationId?: string;
+  customerNote?: string;
 }
 
 /**

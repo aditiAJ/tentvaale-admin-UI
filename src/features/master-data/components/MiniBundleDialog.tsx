@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Controller, useFieldArray, useForm, useWatch, type Control } from "react-hook-form";
+import {
+  Controller,
+  useFieldArray,
+  useForm,
+  useWatch,
+  type Control,
+  type FieldErrors,
+  type UseFormRegister,
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,6 +38,11 @@ import {
 } from "@/features/master-data/types";
 import { MediaField } from "@/features/master-data/components/MediaField";
 import { MediaThumb } from "@/features/master-data/components/MediaThumb";
+import {
+  MiniBundleCombinationCard,
+  combinationSchema,
+  type CombinationsForm,
+} from "@/features/master-data/components/MiniBundleCombinationCard";
 import { useCan } from "@/features/auth";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
@@ -79,26 +92,10 @@ const schema = z.object({
       }),
     )
     .min(1, "A Mini Bundle needs at least one product"),
-  combinations: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1, "Name the combination").max(100, "Maximum 100 characters"),
-        discountPercent: z
-          .string()
-          .trim()
-          .regex(/^(\d{1,2}(\.\d{1,2})?)?$/, "A percentage such as 10 or 12.5")
-          .refine((value) => Number(value) <= 90, "At most 90%"),
-        variantIds: z.array(z.string()),
-      }),
-    )
-    .max(COMBINATION_LIMIT, `At most ${COMBINATION_LIMIT} combinations`),
+  combinations: z.array(combinationSchema).max(COMBINATION_LIMIT, `At most ${COMBINATION_LIMIT} combinations`),
 }).superRefine((values, context) => {
-  const inSet = new Set(values.components.map((line) => line.variantId));
   const names = new Set<string>();
   values.combinations.forEach((combination, index) => {
-    if (combination.variantIds.filter((id) => inSet.has(id)).length < 2) {
-      context.addIssue({ code: "custom", path: ["combinations", index, "variantIds"], message: "Choose at least 2 products" });
-    }
     const name = combination.name.toLowerCase();
     if (names.has(name)) {
       context.addIssue({ code: "custom", path: ["combinations", index, "name"], message: "This name is used already" });
@@ -188,9 +185,17 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
         swaps: item.swapOptions.map((swap) => ({ productId: swap.productId, variantId: swap.variantId })),
       })),
       combinations: (existing?.combinations ?? []).map((combination) => ({
+        savedId: combination.id,
         name: combination.name,
+        description: combination.description ?? "",
         discountPercent: combination.discountPercent ? String(combination.discountPercent) : "",
-        variantIds: combination.variantIds,
+        active: combination.active,
+        preselected: combination.preselected,
+        items: combination.items.map((item) => ({
+          productId: item.productId,
+          variantId: item.variantId,
+          quantity: String(item.quantity),
+        })),
       })),
     },
   });
@@ -208,16 +213,23 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
   const catalogue = useMemo(() => products.data ?? [], [products.data]);
   const byId = useMemo(() => new Map(catalogue.map((product) => [product.id, product])), [catalogue]);
   const options = useMemo(() => productOptions(catalogue), [catalogue]);
+  // Only what is counted in pieces can be added to a list; what one already holds stays.
+  const addable = useMemo(
+    () => productOptions(catalogue.filter((product) => product.rateType === "Qty")),
+    [catalogue],
+  );
   const saved = useMemo(() => {
     const map = new Map<string, { name: string; variantName: string | null; rate: number }>();
-    for (const item of existing?.items ?? []) {
-      for (const line of [item, ...item.swapOptions]) {
-        map.set(`${line.productId}:${line.variantId}`, {
-          name: line.productName,
-          variantName: line.variantName,
-          rate: line.dailyRate,
-        });
-      }
+    const held = [
+      ...(existing?.items ?? []).flatMap((item) => [item, ...item.swapOptions]),
+      ...(existing?.combinations ?? []).flatMap((combination) => combination.items),
+    ];
+    for (const line of held) {
+      map.set(`${line.productId}:${line.variantId}`, {
+        name: line.productName,
+        variantName: line.variantName,
+        rate: line.dailyRate,
+      });
     }
     return map;
   }, [existing]);
@@ -251,6 +263,16 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
     })),
     /^\d{1,2}(\.\d{1,2})?$/.test(typedDiscount.trim()) ? Math.min(Number(typedDiscount), 90) : 0,
   );
+
+  const listKey = (lines: { variantId: string; quantity: string }[]) =>
+    lines.map((line) => `${line.variantId}x${Number(line.quantity)}`).sort().join();
+  /** The full set or an earlier combination holding exactly the same, if one does. */
+  const sameListAs = (index: number) => {
+    const key = listKey(watchedCombinations?.[index]?.items ?? []);
+    if (!key) return undefined;
+    if (key === listKey(watched ?? [])) return "the full set";
+    return watchedCombinations?.slice(0, index).find((other) => listKey(other.items) === key)?.name;
+  };
 
   const occasionOptions = (occasions.data ?? []).filter(
     (occasion) => occasion.active || pickedOccasions.includes(occasion.id),
@@ -359,10 +381,17 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
           })),
           discountPercent: values.discountPercent,
           combinations: values.combinations.map((combination) => ({
+            id: combination.savedId || undefined,
             name: combination.name,
+            description: combination.description || null,
             discountPercent: Number(combination.discountPercent),
-            // A product removed from the set since it was picked is dropped.
-            variantIds: combination.variantIds.filter((id) => values.components.some((line) => line.variantId === id)),
+            active: combination.active,
+            preselected: combination.preselected,
+            items: combination.items.map((item) => ({
+              productId: item.productId,
+              variantId: item.variantId || undefined,
+              quantity: item.quantity,
+            })),
           })),
         },
         existing?.id,
@@ -454,96 +483,55 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
 
         {/* Both tabs stay mounted, so nothing typed or uploading is lost on switching. */}
         <div role="tabpanel" className={tab === "combinations" ? "space-y-3" : "hidden"}>
-          {fields.length < 2 ? (
-            <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
-              Add at least 2 products on the Details tab, then make combinations of them here.
-            </p>
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground">
-                A combination is some of this set&apos;s products, sold together with its own discount. Quantities are the ones
-                set on the Details tab.
-              </p>
-              {combinationRows.fields.map((row, index) => {
-                const combination = watchedCombinations?.[index];
-                const picked = (watched ?? []).filter((line) => combination?.variantIds.includes(line.variantId));
-                const typed = combination?.discountPercent.trim() ?? "";
-                const price = miniBundlePrice(
-                  picked.map((line) => ({
-                    rate: describe.rate(line.productId, line.variantId),
-                    quantity: /^\d+$/.test(line.quantity.trim()) ? Number(line.quantity) : 0,
-                  })),
-                  /^\d{1,2}(\.\d{1,2})?$/.test(typed) ? Math.min(Number(typed), 90) : 0,
-                );
-                const rowErrors = errors.combinations?.[index];
-                return (
-                  <section key={row.id} aria-label={`Combination ${index + 1}`} className="space-y-3 rounded-lg border border-border p-3">
-                    <div className="flex items-start gap-2">
-                      <Field label="Name" required error={rowErrors?.name?.message} className="min-w-0 flex-1">
-                        {(props) => <Input {...props} {...register(`combinations.${index}.name`)} placeholder="Basic" />}
-                      </Field>
-                      <Field label="Discount (%)" error={rowErrors?.discountPercent?.message} className="w-28">
-                        {(props) => (
-                          <Input {...props} {...register(`combinations.${index}.discountPercent`)} inputMode="decimal" placeholder="0" />
-                        )}
-                      </Field>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="mt-5"
-                        onClick={() => combinationRows.remove(index)}
-                        disabled={mutation.isPending}
-                        aria-label={`Remove combination ${index + 1}`}
-                        title="Remove"
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                    <Controller
-                      control={control}
-                      name={`combinations.${index}.variantIds`}
-                      render={({ field }) => (
-                        <ToggleChips
-                          aria-label={`Products in combination ${index + 1}`}
-                          options={fields.map((line) => line.variantId)}
-                          labelFor={(id) => {
-                            const line = fields.find((candidate) => candidate.variantId === id);
-                            return line ? describe.label(line.productId, line.variantId) : id;
-                          }}
-                          value={field.value}
-                          onChange={field.onChange}
-                          disabled={mutation.isPending}
-                        />
-                      )}
-                    />
-                    {rowErrors?.variantIds?.message ? (
-                      <p className="text-xs text-destructive">{rowErrors.variantIds.message}</p>
-                    ) : null}
-                    <p className="text-sm text-muted-foreground" aria-live="polite">
-                      {picked.length} of {fields.length} products · per day{" "}
-                      <span className="font-semibold text-foreground tabular">
-                        {formatMoney({ amount: price.discounted, currency: "INR" })}
-                      </span>
-                      {price.discounted !== price.total ? (
-                        <span className="ml-2 line-through tabular">{formatMoney({ amount: price.total, currency: "INR" })}</span>
-                      ) : null}
-                    </p>
-                  </section>
-                );
-              })}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => combinationRows.append({ name: "", discountPercent: "", variantIds: [] })}
-                disabled={mutation.isPending || combinationRows.fields.length >= COMBINATION_LIMIT}
-              >
-                <Plus />
-                Add combination
-              </Button>
-            </>
-          )}
+          <p className="text-xs text-muted-foreground">
+            Each combination has its own products and quantities, and its own discount. Changing the full set or one
+            combination does not change another.
+          </p>
+          {combinationRows.fields.map((row, index) => (
+            <MiniBundleCombinationCard
+              key={row.id}
+              index={index}
+              count={combinationRows.fields.length}
+              control={control as unknown as Control<CombinationsForm>}
+              register={register as unknown as UseFormRegister<CombinationsForm>}
+              errors={errors as FieldErrors<CombinationsForm>}
+              options={addable}
+              byId={byId}
+              describe={describe}
+              fullSet={() =>
+                getValues("components").map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity }))
+              }
+              sameAs={sameListAs(index)}
+              onPreselect={(checked) =>
+                getValues("combinations").forEach((_, other) =>
+                  setValue(`combinations.${other}.preselected`, checked && other === index, { shouldDirty: true }),
+                )
+              }
+              onMove={(to) => combinationRows.move(index, to)}
+              onRemove={() => combinationRows.remove(index)}
+              disabled={mutation.isPending}
+            />
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              combinationRows.append({
+                savedId: "",
+                name: "",
+                description: "",
+                discountPercent: "",
+                active: true,
+                preselected: false,
+                items: [],
+              })
+            }
+            disabled={mutation.isPending || combinationRows.fields.length >= COMBINATION_LIMIT}
+          >
+            <Plus />
+            Add combination
+          </Button>
         </div>
 
         <div role="tabpanel" className={tab === "details" ? "space-y-4" : "hidden"}>
@@ -595,7 +583,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                   setPickVariantId("");
                   setPickError(null);
                 }}
-                options={options}
+                options={addable}
                 placeholder={products.isPending ? "Loading catalogue" : "Search by name, SKU or generic name"}
                 disabled={products.isPending || mutation.isPending}
                 aria-label="Product to add"

@@ -1,6 +1,7 @@
 import { useCan } from "@/features/auth";
 import { formatMoney } from "@/lib/money";
 import { setFigures, setsLabel } from "@/features/quotations/setRows";
+import { CustomerNote } from "@/features/quotations/components/MiniBundleSetRows";
 import { TD, TR } from "@/components/ui/table";
 
 /**
@@ -17,7 +18,10 @@ export function SetHeadingRow({
   between,
   after = 0,
   stock,
+  note,
 }: {
+  /** What the customer asked about the set. */
+  note?: string | null;
   name: string;
   sets: number;
   days: number;
@@ -46,6 +50,7 @@ export function SetHeadingRow({
           {seesMoney ? ` · ${money(ratePerSetDay)} per set per day` : ""}
           {seesMoney && discountPercent ? ` · ${Number(discountPercent)}% off the set` : ""}
         </span>
+        {note ? <CustomerNote note={note} /> : null}
       </TD>
       <TD className="tabular text-right">
         {seesMoney ? (

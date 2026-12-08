@@ -48,7 +48,7 @@ export interface OrderLineView {
   /** What the quantity counts; null on an order made before it was recorded (the product says, then). */
   rateType?: "QTY" | "SQFT" | "RFT" | null;
   /** Set on an item of a Mini Bundle's sets: the group it is shown under. */
-  set?: { groupId: string; name: string; discountPercent: number; sets: number } | null;
+  set?: { groupId: string; name: string; discountPercent: number; sets: number; note?: string | null } | null;
 }
 
 /** Mirrors com.tentvaale.ordermgmt.api.OrderView. The entity is SalesOrder

@@ -5,7 +5,6 @@ import { AlertTriangle, Pencil } from "lucide-react";
 import type { MiniBundle } from "@/features/master-data/api/miniBundles";
 import { MiniBundleCover } from "@/features/master-data/components/MiniBundleCover";
 import { MediaThumb } from "@/features/master-data/components/MediaThumb";
-import { miniBundlePrice } from "@/features/master-data/miniBundlePrice";
 import { quantityLabel } from "@/features/master-data/storefront";
 import type { MediaAsset } from "@/features/master-data/types";
 import { formatMoney } from "@/lib/money";
@@ -124,31 +123,32 @@ export function MiniBundleDetailsDialog({
         <section aria-label="Combinations">
           <h3 className="mb-1.5 text-sm font-semibold">Combinations</h3>
           <ul className="divide-y divide-border rounded-lg border border-border">
-            {miniBundle.combinations.map((combination) => {
-              const items = miniBundle.items.filter((item) => combination.variantIds.includes(item.variantId));
-              const price = miniBundlePrice(
-                items.map((item) => ({ rate: item.dailyRate, quantity: item.quantity })),
-                Number(combination.discountPercent),
-              );
-              return (
-                <li key={combination.name} className="flex gap-3 p-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{combination.name}</p>
-                    <p className="text-xs text-muted-foreground">{items.map(itemName).join(", ")}</p>
-                  </div>
-                  {seesMoney ? (
-                    <p className="shrink-0 text-right text-sm font-medium tabular">
-                      {rupees(price.discounted)}
-                      {combination.discountPercent ? (
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          {Number(combination.discountPercent)}% off
-                        </span>
-                      ) : null}
-                    </p>
+            {miniBundle.combinations.map((combination) => (
+              <li key={combination.id} className="flex gap-3 p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">
+                    {combination.name}
+                    {combination.active ? "" : " (switched off)"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {combination.items.map((item) => `${item.quantity} × ${itemName(item)}`).join(", ")}
+                  </p>
+                  {combination.active && combination.unavailableReasons.length > 0 ? (
+                    <p className="text-xs text-warning">Hidden on the shop: {combination.unavailableReasons[0]}</p>
                   ) : null}
-                </li>
-              );
-            })}
+                </div>
+                {seesMoney ? (
+                  <p className="shrink-0 text-right text-sm font-medium tabular">
+                    {rupees(combination.discountedPrice)}
+                    {combination.discountPercent ? (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {Number(combination.discountPercent)}% off
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}

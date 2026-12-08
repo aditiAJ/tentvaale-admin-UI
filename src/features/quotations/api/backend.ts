@@ -56,7 +56,14 @@ interface WireLine {
   bundleGroupId?: string | null;
   bundleName?: string | null;
   bundleDiscountPercent?: number | null;
-  miniBundle?: { miniBundleId: number; sets: number; quantityPerSet: number; imageUrl?: string | null } | null;
+  miniBundle?: {
+    miniBundleId: number;
+    sets: number;
+    quantityPerSet: number;
+    imageUrl?: string | null;
+    optionId?: number | null;
+    customerNote?: string | null;
+  } | null;
   /** Sent by the dispatch details only. */
   setGroupId?: string | null;
   setName?: string | null;
@@ -142,6 +149,8 @@ function lineFromWire(line: WireLine): QuotationLineView {
           sets: line.miniBundle.sets,
           quantityPerSet: line.miniBundle.quantityPerSet,
           imageUrl: line.miniBundle.imageUrl ?? null,
+          optionId: line.miniBundle.optionId != null ? String(line.miniBundle.optionId) : null,
+          customerNote: line.miniBundle.customerNote ?? null,
         }
       : null,
   };
@@ -163,6 +172,8 @@ function setsBody(sets: MiniBundleSetRequest[] | undefined) {
     miniBundleId: Number(set.miniBundleId),
     sets: set.sets,
     rentalDays: set.rentalDays,
+    combinationId: set.combinationId ? Number(set.combinationId) : undefined,
+    customerNote: set.customerNote || undefined,
     swaps: set.swaps.map((swap) => ({
       productId: Number(swap.productId),
       variantId: Number(swap.variantId),

@@ -18,7 +18,7 @@ import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { choosableVariants } from "@/features/master-data/variants";
 import { useCan } from "@/features/auth";
 import { listMiniBundles, miniBundleKeys } from "@/features/master-data/api/miniBundles";
-import { NewSetCard, SavedSetHeader, newSetLines, newSetStockLines, swapsOf, type SetRate } from "@/features/quotations/components/MiniBundleSetRows";
+import { NewSetCard, SavedSetHeader, newSetLines, newSetStockLines, optionsOf, swapsOf, type SetRate } from "@/features/quotations/components/MiniBundleSetRows";
 import { bundleDiscountTotal, wholeNumber, type DiscountLine } from "@/features/quotations/miniSets";
 import type { ProductVariantView, ProductView } from "@/features/master-data/types";
 import { dashboardKeys } from "@/features/dashboard/api";
@@ -135,6 +135,8 @@ const schema = z.object({
   newSets: z.array(
     z.object({
       miniBundleId: z.string(),
+      combinationId: z.string(),
+      note: z.string().max(1000, "Maximum 1000 characters"),
       sets: positiveIntegerField("Sets"),
       rentalDays: positiveIntegerField("Days"),
       swaps: z.array(z.string()),
@@ -339,8 +341,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     queryFn: ({ signal }) => listMiniBundles(signal),
   });
   const miniBundlesById = new Map((miniBundles.data ?? []).map((bundle) => [bundle.id, bundle]));
-  // Only one that is switched on and whole can be quoted; the server checks this again.
-  const quotableSets = (miniBundles.data ?? []).filter((bundle) => bundle.active && bundle.unavailableReasons.length === 0);
+  // Only one with a full set or a combination that can be sold now; the server checks this again.
+  const quotableSets = (miniBundles.data ?? []).filter((bundle) => optionsOf(bundle).length > 0);
 
   const [picking, setPicking] = useState(false);
   // The function the product picker is adding to ("" for none).
@@ -669,7 +671,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     const lines = getValues("lines");
     const kept = lines.filter((line) => line.productId || line.oneTime);
     if (kept.length !== lines.length) replace(kept);
-    newSets.append({ miniBundleId, sets: "1", rentalDays: "1", swaps: bundle.items.map(() => ""), functionKey: "" });
+    const combinationId = optionsOf(bundle)[0]?.id ?? "";
+    newSets.append({ miniBundleId, combinationId, note: "", sets: "1", rentalDays: "1", swaps: [], functionKey: "" });
     setPickingSet(false);
   };
 
@@ -707,6 +710,46 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   const membersOf = (groupId: string) =>
     getValues("lines").flatMap((line, index) => (setLineOf(line)?.bundleGroupId === groupId ? [index] : []));
 
+  /** Takes a saved set off and puts another combination of the same Mini Bundle in its place, as many and as long. */
+  const replaceSet = (groupId: string, combinationId: string) => {
+    const members = membersOf(groupId);
+    const first = getValues(`lines.${members[0]}`);
+    const saved = setLineOf(first)?.miniBundle;
+    if (!saved) return;
+    newSets.append({
+      miniBundleId: saved.miniBundleId,
+      combinationId,
+      note: saved.customerNote ?? "",
+      sets: String(Math.max(1, Math.round(Number(first.quantity) / saved.quantityPerSet))),
+      rentalDays: String(first.rentalDays),
+      swaps: [],
+      functionKey: first.functionKey,
+    });
+    remove(members);
+  };
+
+  /** The same products as lines of their own: priced afresh at normal rates, without the set's discount. */
+  const splitSet = (groupId: string) => {
+    membersOf(groupId).forEach((index, position) => {
+      const line = getValues(`lines.${index}`);
+      const note = setLineOf(line)?.miniBundle?.customerNote;
+      const product = productsById.get(line.productId);
+      const variant = line.variantId ? product?.variants?.find((candidate) => candidate.id === line.variantId) : undefined;
+      setValue(
+        `lines.${index}`,
+        {
+          ...line,
+          lineId: "",
+          rateOverride: false,
+          unitRatePerDay: product ? String(quotedFor(product, variant)) : line.unitRatePerDay,
+          // What the customer asked stays on record, on the first of the lines.
+          remark: line.remark || (position === 0 && note ? note.slice(0, 300) : ""),
+        },
+        { shouldDirty: true },
+      );
+    });
+  };
+
   // A new line is prefilled with the rate it will be priced at, so choosing a different customer (a planner, or back to a
   // plain customer) re-prefills the lines nobody has typed a rate on. Lines already saved keep their saved rate.
   useEffect(() => {
@@ -741,6 +784,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       return {
         ...functionFields(set.functionKey, list),
         miniBundleId: set.miniBundleId,
+        combinationId: set.combinationId || undefined,
+        customerNote: set.note.trim() || undefined,
         sets: set.sets,
         rentalDays: set.rentalDays,
         swaps: bundle ? swapsOf(bundle, set) : [],
@@ -1244,6 +1289,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                         )
                       }
                       onRemove={() => remove(membersOf(groupId))}
+                      note={setLine.miniBundle.customerNote}
+                      options={optionsOf(miniBundlesById.get(setLine.miniBundle.miniBundleId)).filter(
+                        // The full set is "" in the list and "0" on a saved line.
+                        (option) => (option.id || "0") !== setLine.miniBundle?.optionId,
+                      )}
+                      onReplace={(combinationId) => replaceSet(groupId, combinationId)}
+                      onSplit={() => splitSet(groupId)}
                       stock={
                         <SetStockBadge
                           parts={members.map((position) => ({

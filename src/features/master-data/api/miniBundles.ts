@@ -45,11 +45,43 @@ export interface MiniBundleItem {
   swapOptions: MiniBundleSwap[];
 }
 
-/** Some of the items sold together under a name, at a discount of their own. */
+export interface MiniBundleCombinationItem {
+  productId: string;
+  productName: string;
+  productSku: string;
+  variantId: string;
+  variantName: string | null;
+  quantity: number;
+  rateType: RateType;
+  dailyRate: number;
+  productActive: boolean;
+  variantActive: boolean;
+}
+
+/** One named choice under a Mini Bundle, with its own products and discount. */
 export interface MiniBundleCombination {
+  id: string;
   name: string;
+  description: string | null;
   discountPercent: number;
-  variantIds: string[];
+  active: boolean;
+  /** Picked when the shop page opens. */
+  preselected: boolean;
+  items: MiniBundleCombinationItem[];
+  pricePerSet: number;
+  discountedPrice: number;
+  /** Why this one cannot be sold now; the others are not affected. */
+  unavailableReasons: string[];
+}
+
+export interface MiniBundleCombinationRequest {
+  id?: string;
+  name: string;
+  description: string | null;
+  discountPercent: number;
+  active: boolean;
+  preselected: boolean;
+  items: { productId: string; variantId?: string; quantity: number }[];
 }
 
 export interface MiniBundle {
@@ -93,7 +125,7 @@ export interface MiniBundleRequest {
   }[];
   discountPercent: number;
   hsnCode: string | null;
-  combinations: MiniBundleCombination[];
+  combinations: MiniBundleCombinationRequest[];
 }
 
 const RATE_FROM_WIRE: Record<"QTY" | "SQFT" | "RFT", RateType> = { QTY: "Qty", SQFT: "SqFt", RFT: "RFt" };
@@ -112,12 +144,21 @@ interface WireItem extends Omit<MiniBundleItem, "productId" | "variantId" | "rat
   swapOptions: WireSwap[];
 }
 
+interface WireCombination extends Omit<MiniBundleCombination, "id" | "items"> {
+  id: Id;
+  items: (Omit<MiniBundleCombinationItem, "productId" | "variantId" | "rateType"> & {
+    productId: Id;
+    variantId: Id;
+    rateType: "QTY" | "SQFT" | "RFT";
+  })[];
+}
+
 interface WireMiniBundle extends Omit<MiniBundle, "id" | "subCategoryId" | "occasionIds" | "items" | "combinations"> {
   id: Id;
   subCategoryId: Id;
   occasionIds: Id[];
   items: WireItem[];
-  combinations?: { name: string; discountPercent: number; variantIds: Id[] }[];
+  combinations?: WireCombination[];
 }
 
 function fromWire(wire: WireMiniBundle): MiniBundle {
@@ -130,7 +171,18 @@ function fromWire(wire: WireMiniBundle): MiniBundle {
     description: wire.description ?? null,
     hsnCode: wire.hsnCode ?? null,
     occasionIds: wire.occasionIds.map(String),
-    combinations: (wire.combinations ?? []).map((c) => ({ ...c, variantIds: c.variantIds.map(String) })),
+    combinations: (wire.combinations ?? []).map((combination) => ({
+      ...combination,
+      id: String(combination.id),
+      description: combination.description ?? null,
+      items: combination.items.map((item) => ({
+        ...item,
+        productId: String(item.productId),
+        variantId: String(item.variantId),
+        variantName: item.variantName ?? null,
+        rateType: RATE_FROM_WIRE[item.rateType],
+      })),
+    })),
     items: wire.items.map((item) => ({
       ...item,
       productId: String(item.productId),
@@ -156,7 +208,16 @@ function toBody(request: MiniBundleRequest) {
     description: request.description || undefined,
     hsnCode: request.hsnCode || undefined,
     occasionIds: request.occasionIds.map(Number),
-    combinations: request.combinations.map((c) => ({ ...c, variantIds: c.variantIds.map(Number) })),
+    combinations: request.combinations.map((combination) => ({
+      ...combination,
+      id: combination.id ? Number(combination.id) : undefined,
+      description: combination.description || undefined,
+      items: combination.items.map((item) => ({
+        productId: Number(item.productId),
+        variantId: variant(item.variantId),
+        quantity: item.quantity,
+      })),
+    })),
     items: request.items.map((item) => ({
       productId: Number(item.productId),
       variantId: variant(item.variantId),

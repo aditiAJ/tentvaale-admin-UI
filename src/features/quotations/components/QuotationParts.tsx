@@ -309,6 +309,7 @@ function LineRows({
                   sets={set.sets}
                   days={line.rentalDays}
                   discountPercent={line.bundleDiscountPercent}
+                  note={set.customerNote}
                   lineTotals={lines.filter((l) => l.bundleGroupId === line.bundleGroupId).map((l) => Number(l.lineTotal.amount))}
                   before={1}
                   between={4}

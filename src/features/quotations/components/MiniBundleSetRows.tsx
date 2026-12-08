@@ -61,7 +61,17 @@ export function SavedSetHeader({
   onDays,
   onRemove,
   stock,
+  note,
+  options,
+  onReplace,
+  onSplit,
 }: {
+  /** What the customer asked about the set. */
+  note?: string | null;
+  /** The other choices of this Mini Bundle that can be quoted now. */
+  options: SetOption[];
+  onReplace: (combinationId: string) => void;
+  onSplit: () => void;
   /** The set's stock status. */
   stock?: React.ReactNode;
   name: string;
@@ -86,11 +96,39 @@ export function SavedSetHeader({
           <CountInput caption="Sets" label={`Sets of ${name}`} value={sets} disabled={disabled} onChange={onSets} />
           <CountInput caption="Days" label={`Days for ${name}`} value={days} disabled={disabled} onChange={onDays} />
           {stock}
+          {options.length ? (
+            <Select
+              value=""
+              onChange={(event) => onReplace(event.target.value)}
+              aria-label={`Replace ${name} with another combination`}
+              disabled={disabled}
+              className="ml-auto h-8 w-auto text-xs"
+            >
+              <option value="" disabled>
+                Replace with…
+              </option>
+              {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="ml-auto"
+            className={options.length ? undefined : "ml-auto"}
+            disabled={disabled}
+            title="Quote the same products on their own, at normal rates without the set's discount"
+            onClick={onSplit}
+          >
+            Split into single products
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             disabled={disabled || !removable}
             title={removable ? undefined : "A quotation needs at least one line"}
             onClick={onRemove}
@@ -99,12 +137,57 @@ export function SavedSetHeader({
             Remove set
           </Button>
         </div>
+        {note ? <CustomerNote note={note} /> : null}
       </td>
     </tr>
   );
 }
 
+/** What the customer asked, made to stand out for whoever prices the set. */
+export function CustomerNote({ note }: { note: string }) {
+  return (
+    <p className="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-foreground">
+      <span className="font-semibold">Customer asks:</span> {note}
+    </p>
+  );
+}
+
+/** One thing of a Mini Bundle that can be quoted: its full set ("") or a combination. */
+export interface SetOption {
+  id: string;
+  name: string;
+  discountPercent: number;
+  items: MiniBundleItem[];
+}
+
+/** What of a Mini Bundle can be quoted now, the full set first. */
+export function optionsOf(bundle: MiniBundle | undefined): SetOption[] {
+  if (!bundle || !bundle.active) return [];
+  const full =
+    bundle.unavailableReasons.length === 0
+      ? [{ id: "", name: "Full set", discountPercent: bundle.discountPercent, items: bundle.items }]
+      : [];
+  return [
+    ...full,
+    ...bundle.combinations
+      .filter((combination) => combination.active && combination.unavailableReasons.length === 0)
+      .map((combination) => ({
+        id: combination.id,
+        name: combination.name,
+        discountPercent: combination.discountPercent,
+        // Nothing in a combination can be swapped.
+        items: combination.items.map((item) => ({ ...item, swapOptions: [] })),
+      })),
+  ];
+}
+
+const optionOf = (bundle: MiniBundle | undefined, combinationId: string) =>
+  optionsOf(bundle).find((option) => option.id === combinationId);
+
 export interface NewSetValues {
+  /** "" for the full set. */
+  combinationId: string;
+  note: string;
   miniBundleId: string;
   sets: string;
   rentalDays: string;
@@ -127,10 +210,11 @@ export type SetRate = (choice: { productId: string; variantId: string; dailyRate
 export function newSetLines(bundle: MiniBundle | undefined, values: NewSetValues, rate: SetRate, groupId: string) {
   const sets = wholeNumber(values.sets);
   const days = wholeNumber(values.rentalDays);
-  if (!bundle || sets === null || days === null) return [];
-  return bundle.items.map((item, index) => ({
+  const option = optionOf(bundle, values.combinationId);
+  if (!option || sets === null || days === null) return [];
+  return option.items.map((item, index) => ({
     groupId,
-    percent: bundle.discountPercent,
+    percent: option.discountPercent,
     amount: rate(chosen(item, values.swaps[index] ?? "")) * item.quantity * sets * days,
   }));
 }
@@ -139,8 +223,9 @@ export function newSetLines(bundle: MiniBundle | undefined, values: NewSetValues
 export function newSetStockLines(bundle: MiniBundle | undefined, values: NewSetValues) {
   const sets = wholeNumber(values.sets);
   const days = wholeNumber(values.rentalDays);
-  if (!bundle || sets === null || days === null) return [];
-  return bundle.items.map((item, index) => {
+  const option = optionOf(bundle, values.combinationId);
+  if (!option || sets === null || days === null) return [];
+  return option.items.map((item, index) => {
     const used = chosen(item, values.swaps[index] ?? "");
     return {
       name: itemName(used),
@@ -153,8 +238,8 @@ export function newSetStockLines(bundle: MiniBundle | undefined, values: NewSetV
 }
 
 /** The alternatives chosen on a new set, as the server takes them. */
-export function swapsOf(bundle: MiniBundle, values: { swaps: string[] }) {
-  return bundle.items.flatMap((item, index) => {
+export function swapsOf(bundle: MiniBundle, values: { swaps: string[]; combinationId: string }) {
+  return (optionOf(bundle, values.combinationId)?.items ?? []).flatMap((item, index) => {
     const swap = item.swapOptions.find((option) => choiceKey(option) === values.swaps[index]);
     return swap
       ? [{ productId: item.productId, variantId: item.variantId, toProductId: swap.productId, toVariantId: swap.variantId }]
@@ -191,14 +276,32 @@ export function NewSetCard({
   const total = lines.reduce((sum, line) => sum + line.amount, 0);
   const discount = bundleDiscountTotal(lines);
   const sets = wholeNumber(values.sets) ?? 1;
+  const options = optionsOf(bundle);
+  const option = options.find((candidate) => candidate.id === values.combinationId);
+  const items = option?.items ?? [];
 
   return (
     <div className="space-y-3 rounded-lg border border-border p-3" role="group" aria-label={`New set of ${name}`}>
       <div className="flex flex-wrap items-start gap-4">
         <div className="min-w-40 flex-1">
           <p className="text-sm font-medium">Mini Bundle: {name}</p>
+          {options.length > 1 || (options.length === 1 && options[0].id) ? (
+            <Select
+              value={values.combinationId}
+              onChange={(event) => onChange({ ...values, combinationId: event.target.value, swaps: [] })}
+              aria-label={`Combination of the new ${name}`}
+              disabled={disabled}
+              className="my-1 h-8 w-auto min-w-44 text-sm"
+            >
+              {options.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           <p className="text-xs text-muted-foreground">
-            {bundle?.discountPercent ? `${Number(bundle.discountPercent)}% off the set` : ""}
+            {option?.discountPercent ? `${Number(option.discountPercent)}% off the set` : ""}
           </p>
           <div className="mt-1.5 max-w-xs">{stock}</div>
         </div>
@@ -234,7 +337,7 @@ export function NewSetCard({
         </Button>
       </div>
       <ul className="space-y-1.5">
-        {bundle?.items.map((item, index) => {
+        {items.map((item, index) => {
           const key = values.swaps[index] ?? "";
           const current = chosen(item, key);
           const offered = item.swapOptions.filter((swap) => swap.available);
@@ -245,7 +348,7 @@ export function NewSetCard({
                 <Select
                   value={key}
                   onChange={(event) => {
-                    const swaps = bundle.items.map((_, position) => values.swaps[position] ?? "");
+                    const swaps = items.map((_, position) => values.swaps[position] ?? "");
                     swaps[index] = event.target.value;
                     onChange({ ...values, swaps });
                   }}
@@ -273,6 +376,18 @@ export function NewSetCard({
           );
         })}
       </ul>
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        Customer requirements
+        <Input
+          value={values.note}
+          onChange={(event) => onChange({ ...values, note: event.target.value })}
+          aria-label={`Customer requirements for the new ${name}`}
+          maxLength={1000}
+          placeholder="Optional. Changes nothing in the set or its price."
+          disabled={disabled}
+          className="h-8 text-sm"
+        />
+      </label>
     </div>
   );
 }
