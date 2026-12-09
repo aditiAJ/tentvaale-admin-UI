@@ -13,6 +13,8 @@ export { StockTransfersPage } from "./components/StockTransfersPage";
 export { NewStockTransferPage } from "./components/NewStockTransferPage";
 export { StockTransferDetail } from "./components/StockTransferDetail";
 export { RepaintPage } from "./components/RepaintPage";
+export { LowStockAlertsPage } from "./components/LowStockAlertsPage";
+export { MyNotificationsPage } from "./components/MyNotificationsPage";
 export type {
   StockMovementView,
   StockMovementRow,

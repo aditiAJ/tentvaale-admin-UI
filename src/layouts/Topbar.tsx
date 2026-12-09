@@ -11,6 +11,7 @@ import { resetMockData } from "@/mock-data/store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ChangePasswordDialog } from "@/features/users/components/ChangePasswordDialog";
+import { NotificationBell } from "./NotificationBell";
 
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { session, signOut } = useSession();
@@ -73,6 +74,8 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         ) : null}
 
         {session ? <Badge variant="outline">{roleLabel(session.role)}</Badge> : null}
+
+        {session ? <NotificationBell /> : null}
 
         <Button
           variant="ghost"

@@ -15,6 +15,7 @@ import {
   masterDataKeys,
 } from "@/features/master-data/api";
 import type { WarehouseProductView, WarehouseView } from "@/features/master-data/types";
+import { listStockLevels, lowStockKeys, setMinimums, type StockLevel } from "@/features/inventory/api/lowStock";
 import { useCan } from "@/features/auth";
 import { ApiError } from "@/services/api-client";
 import { positiveIntegerField } from "@/lib/forms";
@@ -47,12 +48,18 @@ const keyOf = (entry: Pick<WarehouseProductView, "productId" | "variantId">) =>
 export const unplacedOf = (entry: Pick<WarehouseProductView, "quantity" | "placed">) =>
   Math.max(entry.quantity - (entry.placed ?? 0), 0);
 
-type Filter = "all" | "open" | "done";
+type Filter = "all" | "open" | "done" | "low" | "unmonitored";
 
-const FILTERS: { id: Filter; label: string; keep: (entry: WarehouseProductView) => boolean }[] = [
+const FILTERS: {
+  id: Filter;
+  label: string;
+  keep: (entry: WarehouseProductView, level: StockLevel | undefined) => boolean;
+}[] = [
   { id: "all", label: "All", keep: () => true },
   { id: "open", label: "Not fully placed", keep: (entry) => unplacedOf(entry) > 0 },
   { id: "done", label: "Fully placed", keep: (entry) => entry.quantity > 0 && unplacedOf(entry) === 0 },
+  { id: "low", label: "Low stock", keep: (_, level) => level?.status === "LOW" },
+  { id: "unmonitored", label: "No minimum", keep: (_, level) => !level || level.minimum === 0 },
 ];
 
 /**
@@ -91,6 +98,18 @@ export function WarehouseStockPanel({
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const { unitOf } = useProductUnits();
   const [editQuantity, setEditQuantity] = useState("");
+  const [editingMinKey, setEditingMinKey] = useState<string | null>(null);
+  const [editMinimum, setEditMinimum] = useState("");
+  const levelsKey = lowStockKeys.levels(warehouse.id);
+  const levels = useQuery({ queryKey: levelsKey, queryFn: ({ signal }) => listStockLevels(warehouse.id, signal) });
+  // Stock lines name their variant; a product without variants may come back without one. Match on the product then.
+  const levelOf = (entry: Pick<WarehouseProductView, "productId" | "variantId">): StockLevel | undefined => {
+    const all = levels.data ?? [];
+    const exact = all.find((l) => l.productId === entry.productId && (l.variantId ?? "") === (entry.variantId ?? ""));
+    if (exact || entry.variantId) return exact;
+    const ofProduct = all.filter((l) => l.productId === entry.productId);
+    return ofProduct.length === 1 ? ofProduct[0] : undefined;
+  };
 
   const holdings = useQuery({ queryKey: stockKey, queryFn: ({ signal }) => listWarehouseProducts(warehouse.id, signal) });
   const products = useQuery({
@@ -134,6 +153,8 @@ export function WarehouseStockPanel({
       queryClient.invalidateQueries({ queryKey: masterDataKeys.products });
       // The layout's "not placed yet" count and the placements follow the stock.
       queryClient.invalidateQueries({ queryKey: masterDataKeys.warehouseLayout(warehouse.id) });
+      // A new number can open or close a low-stock alert.
+      queryClient.invalidateQueries({ queryKey: lowStockKeys.all });
       setJustSet(keyOf(entry));
       const label = entry.variantName ? `${entry.productName} (${entry.variantName})` : entry.productName;
       toast.success(`${label} now ${entry.quantity} in ${warehouse.name}`);
@@ -150,31 +171,76 @@ export function WarehouseStockPanel({
 
   const all = useMemo(() => holdings.data ?? [], [holdings.data]);
   const keep = FILTERS.find((f) => f.id === filter)?.keep ?? FILTERS[0].keep;
-  const rows = useMemo(() => {
+  const rows = all.filter((entry) => {
     const term = search.trim().toLowerCase();
-    return all.filter(
-      (entry) =>
-        keep(entry) && (!term || `${entry.productName} ${entry.variantName ?? ""} ${entry.sku ?? ""}`.toLowerCase().includes(term)),
+    return (
+      keep(entry, levelOf(entry)) &&
+      (!term || `${entry.productName} ${entry.variantName ?? ""} ${entry.sku ?? ""}`.toLowerCase().includes(term))
     );
-  }, [all, search, keep]);
+  });
 
   const totalUnits = all.reduce((sum, entry) => sum + entry.quantity, 0);
   const totalPlaced = all.reduce((sum, entry) => sum + Math.min(entry.placed ?? 0, entry.quantity), 0);
   const totalUnplaced = all.reduce((sum, entry) => sum + unplacedOf(entry), 0);
   const productCount = new Set(all.map((entry) => entry.productId)).size;
-  const counts: Record<Filter, number> = {
-    all: all.length,
-    open: all.filter(FILTERS[1].keep).length,
-    done: all.filter(FILTERS[2].keep).length,
-  };
+  const counts = Object.fromEntries(
+    FILTERS.map((f) => [f.id, all.filter((entry) => f.keep(entry, levelOf(entry))).length]),
+  ) as Record<Filter, number>;
+  const lowCount = (levels.data ?? []).filter((l) => l.status === "LOW").length;
+  const totalOnRent = (levels.data ?? []).reduce((sum, l) => sum + l.onRent, 0);
   const loaded = Boolean(holdings.data);
 
   // A product's lines together: stock is held per variant, so the product itself is the total of its variants.
-  const groups = useMemo(() => {
+  const groups = (() => {
     const byProduct = new Map<string, WarehouseProductView[]>();
     for (const entry of rows) byProduct.set(entry.productId, [...(byProduct.get(entry.productId) ?? []), entry]);
     return [...byProduct.values()];
-  }, [rows]);
+  })();
+
+  const saveMinimum = useMutation({
+    mutationFn: (line: { productId: string; variantId: string | null; minimum: number }) =>
+      setMinimums(warehouse.id, [line]),
+    onSuccess: (fresh) => {
+      queryClient.setQueryData(levelsKey, fresh);
+      queryClient.invalidateQueries({ queryKey: lowStockKeys.all });
+      setEditingMinKey(null);
+    },
+    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Could not save the minimum."),
+  });
+
+  const commitMinimum = (entry: WarehouseProductView, level: StockLevel | undefined) => {
+    const minimum = Number(editMinimum);
+    if (editMinimum.trim() === "" || !Number.isInteger(minimum) || minimum < 0) {
+      toast.error("Enter a whole number, 0 or more (0 switches the alert off)");
+      return;
+    }
+    saveMinimum.mutate({ productId: entry.productId, variantId: level?.variantId ?? entry.variantId, minimum });
+  };
+
+  /** Healthy, low (linking to its alert), no minimum, or paused because something is inactive. */
+  const statusCell = (level: StockLevel | undefined) => {
+    if (!level) return <span className="text-muted-foreground">–</span>;
+    switch (level.status) {
+      case "LOW":
+        return level.alertId ? (
+          <Link href={`/inventory/low-stock?alert=${level.alertId}`} title="Open the alert">
+            <Badge variant="destructive">Low</Badge>
+          </Link>
+        ) : (
+          <Badge variant="destructive">Low</Badge>
+        );
+      case "HEALTHY":
+        return <Badge variant="success">OK</Badge>;
+      case "PAUSED":
+        return (
+          <Badge variant="outline" title="Not watched while the warehouse, product or variant is inactive">
+            Paused
+          </Badge>
+        );
+      default:
+        return <span className="text-xs text-muted-foreground">No minimum</span>;
+    }
+  };
 
   const commitEdit = (entry: WarehouseProductView) => {
     const quantity = Number(editQuantity);
@@ -205,6 +271,8 @@ export function WarehouseStockPanel({
     const editing = editingKey === key;
     const unplaced = unplacedOf(entry);
     const variant = entry.variantName && entry.variantName !== "Standard" ? entry.variantName : null;
+    const level = levelOf(entry);
+    const editingMinimum = editingMinKey === key;
     return (
       <TR
         key={key}
@@ -253,6 +321,54 @@ export function WarehouseStockPanel({
           {entry.placed === undefined ? null : <UnitTag unit={unit} />}
         </TD>
         <TD className="tabular text-right">{entry.placed === undefined ? "–" : unplacedCell(unplaced, entry.quantity)}</TD>
+        <TD className="tabular hidden text-right text-muted-foreground md:table-cell">
+          {level ? formatCount(level.onRent) : "–"}
+        </TD>
+        <TD className={cn("tabular text-right font-medium", level?.status === "LOW" && "text-destructive")}>
+          {level ? formatCount(level.available) : "–"}
+        </TD>
+        <TD className="tabular text-right">
+          {editingMinimum ? (
+            <div className="flex items-center justify-end gap-1">
+              <Input
+                autoFocus
+                value={editMinimum}
+                inputMode="numeric"
+                aria-label={`Minimum for ${entry.productName}${variant ? ` ${variant}` : ""}`}
+                className="tabular h-8 w-20 text-right"
+                onChange={(event) => setEditMinimum(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") commitMinimum(entry, level);
+                  if (event.key === "Escape") setEditingMinKey(null);
+                }}
+              />
+              <Button size="sm" variant="ghost" aria-label="Save minimum" disabled={saveMinimum.isPending} onClick={() => commitMinimum(entry, level)}>
+                <Check />
+              </Button>
+              <Button size="sm" variant="ghost" aria-label="Cancel" onClick={() => setEditingMinKey(null)}>
+                <X />
+              </Button>
+            </div>
+          ) : canWrite && level ? (
+            <button
+              type="button"
+              className="rounded px-1.5 py-0.5 hover:bg-muted"
+              title="Set the minimum: an alert is raised when available falls below it. 0 switches it off."
+              aria-label={`Change minimum for ${entry.productName}${variant ? ` ${variant}` : ""}, now ${level.minimum}`}
+              onClick={() => {
+                setEditingMinKey(key);
+                setEditMinimum(String(level.minimum));
+              }}
+            >
+              {level.minimum > 0 ? formatCount(level.minimum) : <span className="text-muted-foreground">–</span>}
+            </button>
+          ) : level && level.minimum > 0 ? (
+            formatCount(level.minimum)
+          ) : (
+            <span className="text-muted-foreground">–</span>
+          )}
+        </TD>
+        <TD>{statusCell(level)}</TD>
         {showActions ? (
           <TD>
             <div className="flex justify-end gap-1">
@@ -392,7 +508,7 @@ export function WarehouseStockPanel({
         </form>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatTile label="Products" value={loaded ? formatCount(productCount) : "–"} hint="kept in this warehouse" />
         <StatTile label="In stock" value={loaded ? formatCount(totalUnits) : "–"} hint="units this warehouse owns" />
         <StatTile label="Placed" value={loaded ? formatCount(totalPlaced) : "–"} hint="units with a location" />
@@ -402,12 +518,23 @@ export function WarehouseStockPanel({
           hint={loaded && totalUnplaced === 0 ? "everything has a location" : "units still without a location"}
           className={loaded && totalUnplaced > 0 ? "border-[color-mix(in_srgb,var(--warning)_45%,transparent)]" : undefined}
         />
+        <StatTile
+          label="Low stock"
+          value={levels.data ? formatCount(lowCount) : "–"}
+          hint={levels.data ? `below their minimum · ${formatCount(totalOnRent)} units out on rent` : "available below the minimum"}
+          className={lowCount > 0 ? "border-[color-mix(in_srgb,var(--destructive)_45%,transparent)]" : undefined}
+        />
       </div>
       <p className="text-xs text-muted-foreground">
         <strong className="font-medium text-foreground">In stock</strong> is what the warehouse owns.{" "}
         <strong className="font-medium text-foreground">Placed</strong> is the part given a location in the Layout.{" "}
         <strong className="font-medium text-foreground">Not placed yet</strong> is the rest. It is still available to
-        rent; it just has no recorded shelf.
+        rent; it just has no recorded shelf.{" "}
+        <strong className="font-medium text-foreground">Out on rent</strong> is what has been dispatched and not come
+        back; pieces recorded as not returned stay counted here, so do not also lower In stock for them.{" "}
+        <strong className="font-medium text-foreground">Available</strong> is In stock minus Out on rent. A{" "}
+        <strong className="font-medium text-foreground">Minimum</strong> above 0 raises a low stock alert when Available
+        falls below it.
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -451,11 +578,15 @@ export function WarehouseStockPanel({
                 <TH className="text-right" title="Units this warehouse owns">In stock</TH>
                 <TH className="hidden text-right sm:table-cell" title="Units given a location in the Layout">Placed</TH>
                 <TH className="text-right" title="In stock minus Placed">Not placed yet</TH>
+                <TH className="hidden text-right md:table-cell" title="Dispatched and not back">Out on rent</TH>
+                <TH className="text-right" title="In stock minus Out on rent">Available</TH>
+                <TH className="text-right" title="An alert is raised when Available falls below this. 0 or blank: no alert.">Minimum</TH>
+                <TH>Status</TH>
                 {showActions ? <TH className="w-28 text-right"><span className="sr-only">Actions</span></TH> : null}
               </tr>
             </THead>
             <TBody>
-              {holdings.isPending ? <TableSkeleton rows={4} columns={showActions ? 5 : 4} /> : null}
+              {holdings.isPending ? <TableSkeleton rows={4} columns={showActions ? 9 : 8} /> : null}
               {groups.map((lines) => {
                 const grouped = lines.length > 1;
                 const first = lines[0];
@@ -473,6 +604,14 @@ export function WarehouseStockPanel({
                           {formatCount(sum((line) => Math.min(line.placed ?? 0, line.quantity)))}
                         </TD>
                         <TD className="tabular text-right">{unplacedCell(sum(unplacedOf), sum((line) => line.quantity))}</TD>
+                        <TD className="tabular hidden text-right font-medium text-muted-foreground md:table-cell">
+                          {levels.data ? formatCount(sum((line) => levelOf(line)?.onRent ?? 0)) : "–"}
+                        </TD>
+                        <TD className="tabular text-right font-medium">
+                          {levels.data ? formatCount(sum((line) => levelOf(line)?.available ?? 0)) : "–"}
+                        </TD>
+                        <TD />
+                        <TD />
                         {showActions ? <TD /> : null}
                       </TR>
                     ) : null}
