@@ -27,6 +27,8 @@ import type {
   CreateWarehouseRequest,
   CustomerView,
   DimensionUnit,
+  DriverRequest,
+  DriverView,
   MediaAsset,
   PlannerProfileView,
   ProductDimensions,
@@ -1331,6 +1333,43 @@ export async function updateTruck(truckId: string, request: UpdateTruckRequest):
 
 export function deleteTruck(truckId: string): Promise<void> {
   return apiFetch<void>(`${BASE}/trucks/${truckId}`, { method: "DELETE" });
+}
+
+interface WireDriver {
+  id: number;
+  name: string;
+  phone: string;
+  licenceNumber?: string | null;
+}
+
+const driverFromWire = (driver: WireDriver): DriverView => ({
+  id: String(driver.id),
+  name: driver.name,
+  phone: driver.phone,
+  licenceNumber: driver.licenceNumber ?? null,
+});
+
+const driverBody = (request: DriverRequest) => ({
+  name: request.name,
+  phone: request.phone,
+  licenceNumber: request.licenceNumber || undefined,
+});
+
+export async function listDrivers(signal?: AbortSignal): Promise<DriverView[]> {
+  const rows = await apiFetch<WireDriver[]>(`${BASE}/drivers`, { signal });
+  return rows.map(driverFromWire);
+}
+
+export async function createDriver(request: DriverRequest): Promise<DriverView> {
+  return driverFromWire(await apiFetch<WireDriver>(`${BASE}/drivers`, { method: "POST", body: driverBody(request) }));
+}
+
+export async function updateDriver(driverId: string, request: DriverRequest): Promise<DriverView> {
+  return driverFromWire(await apiFetch<WireDriver>(`${BASE}/drivers/${driverId}`, { method: "PUT", body: driverBody(request) }));
+}
+
+export function deleteDriver(driverId: string): Promise<void> {
+  return apiFetch<void>(`${BASE}/drivers/${driverId}`, { method: "DELETE" });
 }
 
 // ------------------------------------------- occasions, bundles, featured collections

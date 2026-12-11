@@ -72,6 +72,8 @@ import type {
   CreateTruckRequest,
   CreateWarehouseRequest,
   CustomerView,
+  DriverRequest,
+  DriverView,
   FeaturedCollectionView,
   PaymentModeRequest,
   PaymentModeView,
@@ -419,6 +421,31 @@ export function deleteTruck(truckId: string): Promise<void> {
   return backend.deleteTruck(truckId);
 }
 
+const DRIVERS_NEED_BACKEND = "Drivers need the real backend. Set NEXT_PUBLIC_DATA_SOURCE=api.";
+
+/** The company's own drivers, by name. The demo data has none. */
+export function listDrivers(signal?: AbortSignal): Promise<DriverView[]> {
+  if (IS_MOCK) return Promise.resolve([]);
+  return backend.listDrivers(signal);
+}
+
+/** 422 when the number is not a mobile number, or another driver already has it. */
+export function createDriver(request: DriverRequest): Promise<DriverView> {
+  if (IS_MOCK) return Promise.reject(new ApiError(DRIVERS_NEED_BACKEND, 422));
+  return backend.createDriver(request);
+}
+
+export function updateDriver(driverId: string, request: DriverRequest): Promise<DriverView> {
+  if (IS_MOCK) return Promise.reject(new ApiError(DRIVERS_NEED_BACKEND, 422));
+  return backend.updateDriver(driverId, request);
+}
+
+/** Always allowed: a challan keeps its own copy of the driver's name and phone. */
+export function deleteDriver(driverId: string): Promise<void> {
+  if (IS_MOCK) return Promise.reject(new ApiError(DRIVERS_NEED_BACKEND, 422));
+  return backend.deleteDriver(driverId);
+}
+
 export function createBundle(request: CreateBundleRequest): Promise<BundleView> {
   if (IS_MOCK) return mockCreateBundle(request);
   return backend.createBundle(request);
@@ -697,6 +724,7 @@ export const masterDataKeys = {
   warehouseProducts: (warehouseId: string) =>
     ["master-data", "warehouses", warehouseId, "products"] as const,
   trucks: ["master-data", "trucks"] as const,
+  drivers: ["master-data", "drivers"] as const,
   suppliers: ["master-data", "suppliers"] as const,
   paymentModes: ["master-data", "payment-modes"] as const,
   paymentTerms: ["master-data", "payment-terms"] as const,

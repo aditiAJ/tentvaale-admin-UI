@@ -62,6 +62,8 @@ export interface QuotationLineView {
   /** The sides an area (per sq ft) line was typed with, in feet; absent when only the area was typed. */
   lengthFt?: number | null;
   widthFt?: number | null;
+  /** The part of the event the line is for ("Entry Gate", "Stage"); null when none. */
+  bundleSection?: string | null;
   /** The bundle or Mini Bundle this line came from; its lines share the group, name and percentage off. */
   bundleGroupId?: string | null;
   bundleName?: string | null;
@@ -169,6 +171,8 @@ export interface CreateQuotationLineRequest extends FunctionFields {
   /** An area line's sides in feet, both or neither; they must make the quantity. */
   lengthFt?: number;
   widthFt?: number;
+  /** The part of the event the line is for ("Entry Gate"); empty for none. */
+  bundleSection?: string;
 }
 
 /**
@@ -241,6 +245,8 @@ export interface UpdateQuotationLineRequest extends FunctionFields {
   colourId?: number;
   lengthFt?: number;
   widthFt?: number;
+  /** The line's section ("Entry Gate"); left out keeps it, empty takes it out of one. */
+  bundleSection?: string;
 }
 
 /**

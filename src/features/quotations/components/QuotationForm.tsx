@@ -20,6 +20,7 @@ import { useCan } from "@/features/auth";
 import { listMiniBundles, miniBundleKeys } from "@/features/master-data/api/miniBundles";
 import { NewSetCard, SavedSetHeader, newSetLines, newSetStockLines, swapsOf, type SetRate } from "@/features/quotations/components/MiniBundleSetRows";
 import { bundleDiscountTotal, wholeNumber, type DiscountLine } from "@/features/quotations/miniSets";
+import { BUNDLE_SECTION_PRESETS } from "@/features/master-data/bundles";
 import type { ProductVariantView, ProductView } from "@/features/master-data/types";
 import { dashboardKeys } from "@/features/dashboard/api";
 import { ApiError } from "@/services/api-client";
@@ -119,6 +120,8 @@ const schema = z.object({
         oneTimeRateType: z.enum(RATE_TYPES),
         // The function the line is for ("" for none).
         functionKey: z.string(),
+        // The part of the event the line is for ("Entry Gate", "Stage"); "" for none. Only grouping: prices stay.
+        section: z.string().trim().max(100, "Maximum 100 characters"),
         // What the line is for; optional.
         remark: z.string().trim().max(300, "Maximum 300 characters"),
         // The colour of a paintable product; "" for none. Required by the check on submit.
@@ -176,7 +179,11 @@ const emptyLine = () => ({
   remark: "",
   colourId: "",
   functionKey: "",
+  section: "",
 });
+
+/** A line's section as typed, trimmed; "" for none. */
+const sectionName = (line: { section?: string } | undefined) => (line?.section ?? "").trim();
 
 /** How lines already saved tell their functions apart; the same rule as the quotation document. */
 const functionKeyOf = (line: { functionName?: string | null; functionDate?: string | null }) =>
@@ -310,6 +317,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             remark: line.remark ?? "",
             colourId: line.paint ? String(line.paint.colourId) : "",
             functionKey: functionKeyOf(line),
+            section: line.bundleSection ?? "",
           })),
           functions: functionsOf(existing.lines),
           newSets: [],
@@ -694,14 +702,28 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       ? { functionName: fn.name, functionDate: fn.date || undefined, functionStartTime: fn.startTime || undefined, functionVenue: fn.venue || undefined }
       : { functionName: "" };
   };
-  /** Form lines in the order shown: by function, then those on none. The quotation keeps this order. */
-  const byFunction = (lines: { functionKey: string }[], list: { key: string }[]) => {
+  /**
+   * Form lines in the order shown: by function, then those on none; within a function by section, in the order the
+   * sections first appear, then the lines in no section. The quotation keeps this order.
+   */
+  const byFunction = (lines: { functionKey: string; section?: string }[], list: { key: string }[]) => {
     const rank = (index: number) => {
       const found = list.findIndex((fn) => fn.key === lines[index]?.functionKey);
       return found < 0 ? list.length : found;
     };
-    return lines.map((_, index) => index).sort((a, b) => rank(a) - rank(b) || a - b);
+    const sectionKey = (index: number) => `${lines[index]?.functionKey ?? ""}|${sectionName(lines[index]).toLowerCase()}`;
+    const firstSeen = new Map<string, number>();
+    lines.forEach((_, index) => {
+      if (!firstSeen.has(sectionKey(index))) firstSeen.set(sectionKey(index), index);
+    });
+    const sectionRank = (index: number) =>
+      sectionName(lines[index]) ? (firstSeen.get(sectionKey(index)) ?? index) : Number.MAX_SAFE_INTEGER;
+    return lines.map((_, index) => index).sort((a, b) => rank(a) - rank(b) || sectionRank(a) - sectionRank(b) || a - b);
   };
+  // The sections offered while typing: the ready-made ones, then those already on this quotation.
+  const sectionChoices = [...watchedLines.map((line) => sectionName(line)).filter(Boolean), ...BUNDLE_SECTION_PRESETS].filter(
+    (name, position, all) => all.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === position,
+  );
 
   /** The positions in the form of one saved set's lines. */
   const membersOf = (groupId: string) =>
@@ -792,6 +814,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
             remark: line.remark,
             colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
+            bundleSection: line.section,
           })),
         });
       }
@@ -810,7 +833,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         installationCharge: values.installationCharge,
         ...discountRequest(values),
         validUntil: values.validUntil,
-        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark, colourId, functionKey }, index]) => ({
+        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark, colourId, functionKey, section }, index]) => ({
           ...sidesFor(values.lines[index], index),
           ...functionFields(functionKey, values.functions),
           productId: oneTime ? "" : productId,
@@ -822,6 +845,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           oneTimeRateType: oneTime ? oneTimeRateType : undefined,
           remark,
           colourId: !oneTime && colourId ? Number(colourId) : undefined,
+          bundleSection: section || undefined,
         })),
       });
     },
@@ -1179,6 +1203,15 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               </tr>
             </THead>
             <TBody>
+              <tr hidden>
+                <td>
+                  <datalist id="quotation-sections">
+                    {sectionChoices.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                </td>
+              </tr>
               {byFunction(watchedLines, functions).map((index, position, order) => {
                 const field = fields[index];
                 if (!field) return null;
@@ -1187,6 +1220,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 // A heading wherever the function changes, once there are functions at all.
                 const startsFunction =
                   functions.length > 0 && (position === 0 || (watchedLines[order[position - 1]]?.functionKey ?? "") !== (line?.functionKey ?? ""));
+                // A heading wherever the section changes within a function; "Other items" after a function's sections.
+                const previous = position > 0 ? watchedLines[order[position - 1]] : undefined;
+                const section = sectionName(line);
+                const previousSection =
+                  previous && (previous.functionKey ?? "") === (line?.functionKey ?? "") ? sectionName(previous) : "";
+                const startsSection =
+                  section.toLowerCase() !== previousSection.toLowerCase() && (section !== "" || previousSection !== "");
                 const rate = rateFor(line);
                 const rateType = rateTypeFor(line);
                 const priced = priceLine(line);
@@ -1220,6 +1260,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             </span>
                           ) : null}
                         </div>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {startsSection ? (
+                    <tr className="border-t border-border">
+                      <td colSpan={8} className="px-4 pt-2.5 pb-1 text-xs font-semibold tracking-wide text-primary uppercase">
+                        {section || "Other items"}
                       </td>
                     </tr>
                   ) : null}
@@ -1476,6 +1523,33 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           ))}
                         </Select>
                       ) : null}
+                      {/* Applied when the box is left (or on Enter), so the line does not jump to its group while typing. */}
+                      <Input
+                        key={`${field.id}:${line?.section ?? ""}`}
+                        defaultValue={line?.section ?? ""}
+                        list="quotation-sections"
+                        placeholder="Section (optional), e.g. Entry Gate"
+                        aria-label={`Section for line ${position + 1}`}
+                        aria-invalid={Boolean(rowErrors?.section)}
+                        maxLength={100}
+                        disabled={mutation.isPending}
+                        className="mt-1.5 h-8 text-xs"
+                        onBlur={(event) => {
+                          const next = event.currentTarget.value.trim();
+                          if (next === (line?.section ?? "")) return;
+                          // A Mini Bundle's sets stay together, so they move to a section together.
+                          (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
+                            setValue(`lines.${member}.section`, next, { shouldDirty: true, shouldValidate: true }),
+                          );
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                          }
+                        }}
+                      />
+                      {rowErrors?.section ? <p className="mt-1 text-xs text-destructive">{rowErrors.section.message}</p> : null}
                       {rowErrors?.remark ? <p className="mt-1 text-xs text-destructive">{rowErrors.remark.message}</p> : null}
                     </TD>
 

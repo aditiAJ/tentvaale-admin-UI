@@ -40,6 +40,8 @@ export interface DocLine {
   remark?: string | null;
   /** For a Mini Bundle's one row, what its sets hold; its quantity is then the number of sets. */
   contents?: string | null;
+  /** The part of the event the line is for ("Entry Gate"); null when none. */
+  section?: string | null;
   /** A paintable line's colour, repaint charge and waiver, in words. */
   paint?: string | null;
   quantity: number;
@@ -540,6 +542,7 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
           <View style={{ flex: 1, paddingHorizontal: 6 }}>
             <Text style={{ fontWeight: 600 }}>{l.name}</Text>
             {l.variant ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.variant}</Text> : null}
+            {l.section ? <Text style={[s.gold, { fontSize: 7.5, marginTop: 1 }]}>{l.section}</Text> : null}
             {l.contents ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>Includes: {l.contents}</Text> : null}
             {l.remark ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.remark}</Text> : null}
             {l.paint ? <Text style={[s.muted, { fontSize: 7.5, marginTop: 1 }]}>{l.paint}</Text> : null}
@@ -586,7 +589,7 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
   const rowHeight = (l: DocLine) =>
     16 +
     12 * Math.max(1, textLines(l.name, 42)) +
-    10 * (textLines(l.variant, 50) + textLines(l.contents ? `Includes: ${l.contents}` : null, 50) + textLines(l.remark, 50) + textLines(l.paint, 50));
+    10 * (textLines(l.variant, 50) + textLines(l.contents ? `Includes: ${l.contents}` : null, 50) + textLines(l.remark, 50) + textLines(l.paint, 50)) + (l.section ? 10 : 0);
   const detailHeight = (f: DocFunction) =>
     byCategory(f).reduce(
       (sum, [, lines]) => sum + 34 + 21 + 28 + lines.reduce((rows, l) => rows + rowHeight(l), 0),

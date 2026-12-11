@@ -95,6 +95,8 @@ export interface Challan {
   truckId: number | null;
   vehicleNumber: string | null;
   vehicleType: string | null;
+  /** One of the company's drivers, for our own truck; the name and phone are the challan's own copy. */
+  driverId: number | null;
   driverName: string | null;
   driverPhone: string | null;
   porterCompany: string | null;
@@ -133,6 +135,8 @@ export interface ChallanRequest {
   truckId?: number | null;
   vehicleNumber?: string;
   vehicleType?: string;
+  /** Our own truck only: the server copies this driver's name and phone, and ignores the typed ones. */
+  driverId?: number | null;
   driverName?: string;
   driverPhone?: string;
   porterCompany?: string;

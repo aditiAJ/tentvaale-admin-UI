@@ -4,9 +4,10 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2, PackagePlus, Plus, Truck, UserRound, Warehouse } from "lucide-react";
 import { toast } from "sonner";
-import { listTrucks, masterDataKeys } from "@/features/master-data/api";
-import { TruckDialog } from "@/features/master-data";
+import { listDrivers, listTrucks, masterDataKeys } from "@/features/master-data/api";
+import { DriverDialog, TruckDialog } from "@/features/master-data";
 import { VEHICLE_TYPES, truckStatus, vehicleTypeLabel } from "@/features/master-data/trucks";
+import { formatPhone } from "@/features/master-data/drivers";
 import { useCan } from "@/features/auth";
 import { ApiError } from "@/services/api-client";
 import { cn } from "@/lib/utils";
@@ -67,10 +68,19 @@ export function ChallanDialog({
   const [mode, setMode] = useState<TransportMode>(existing?.transportMode ?? "OWN_TRUCK");
   const [truckId, setTruckId] = useState(existing?.truckId ? String(existing.truckId) : "");
   const [addingTruck, setAddingTruck] = useState(false);
+  // Who drives our own truck: a driver's id from the drivers list, "typed" for a driver typed on this challan before
+  // the list existed (kept as it is until another is picked), or "" for nobody yet.
+  const [driver, setDriver] = useState(() => {
+    if (existing?.transportMode !== "OWN_TRUCK") return "";
+    if (existing.driverId != null) return String(existing.driverId);
+    return existing.driverName || existing.driverPhone ? "typed" : "";
+  });
+  const [addingDriver, setAddingDriver] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [text, setText] = useState({
-    driverName: existing?.driverName ?? "",
-    driverPhone: existing?.driverPhone ?? "",
+    // Typed for a hired vehicle only; our own truck's driver is picked from the list.
+    driverName: existing?.transportMode === "PORTER" ? (existing.driverName ?? "") : "",
+    driverPhone: existing?.transportMode === "PORTER" ? (existing.driverPhone ?? "") : "",
     vehicleNumber: existing?.transportMode === "PORTER" ? (existing.vehicleNumber ?? "") : "",
     vehicleType: existing?.transportMode === "PORTER" ? (existing.vehicleType ?? "") : "",
     porterCompany: existing?.porterCompany ?? "",
@@ -105,6 +115,28 @@ export function ChallanDialog({
   const usable = (trucks.data ?? []).filter((truck) => truckStatus(truck) === "available" || String(truck.id) === truckId);
   const busy = (id: string) =>
     board.challans.find((challan) => challan.status === "OPEN" && challan.id !== existing?.id && String(challan.truckId) === id);
+
+  const drivers = useQuery({ queryKey: masterDataKeys.drivers, queryFn: ({ signal }) => listDrivers(signal) });
+  // On another vehicle of this order that is still waiting to load: a warning, not a block.
+  const driverBusy = (id: string) =>
+    board.challans.find((challan) => challan.status === "OPEN" && challan.id !== existing?.id && String(challan.driverId) === id);
+  // The driver this challan has now when the list no longer offers them (typed before the list, or deleted since):
+  // shown first, so it can be kept. Saving keeps the challan's own copy.
+  const keptDriver =
+    existing?.transportMode === "OWN_TRUCK" &&
+    (existing.driverName || existing.driverPhone) &&
+    (existing.driverId == null || (drivers.isSuccess && !drivers.data.some((d) => d.id === String(existing.driverId))))
+      ? {
+          value: existing.driverId == null ? "typed" : String(existing.driverId),
+          name: existing.driverName || "Driver",
+          phone: existing.driverPhone,
+          note: existing.driverId == null ? "Typed earlier" : "No longer in Drivers",
+        }
+      : null;
+  const driverOptions = [
+    ...(keptDriver ? [keptDriver] : []),
+    ...(drivers.data ?? []).map((d) => ({ value: d.id, name: d.name, phone: d.phone as string | null, note: null as string | null })),
+  ];
 
   // Warehouses, the one that opened this first.
   const warehouses = useMemo(() => {
@@ -217,8 +249,10 @@ export function ChallanDialog({
       truckId: mode === "OWN_TRUCK" ? Number(truckId) : null,
       vehicleNumber: mode === "PORTER" ? text.vehicleNumber : undefined,
       vehicleType: mode === "PORTER" ? text.vehicleType : undefined,
-      driverName: text.driverName,
-      driverPhone: text.driverPhone,
+      // Our own truck: the server copies the picked driver's name and phone. A driver typed before the list is sent back as it is.
+      driverId: mode === "OWN_TRUCK" && driver && driver !== "typed" ? Number(driver) : null,
+      driverName: mode === "PORTER" ? text.driverName : driver === "typed" ? (existing?.driverName ?? "") : undefined,
+      driverPhone: mode === "PORTER" ? text.driverPhone : driver === "typed" ? (existing?.driverPhone ?? "") : undefined,
       porterCompany: mode === "PORTER" ? text.porterCompany : undefined,
       bookingReference: mode === "PORTER" ? text.bookingReference : undefined,
       fare: mode === "PORTER" && text.fare.trim() ? Number(text.fare) : null,
@@ -421,13 +455,70 @@ export function ChallanDialog({
                 </div>
               )}
 
+              {mode === "OWN_TRUCK" ? (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold">
+                    Who is driving? <span className="font-normal text-muted-foreground">(can be added later)</span>
+                  </p>
+                  {drivers.isPending ? <p className="text-sm text-muted-foreground">Loading your drivers…</p> : null}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {driverOptions.map((option) => {
+                      const selected = option.value === driver;
+                      const other = option.value === "typed" ? undefined : driverBusy(option.value);
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          // A second tap clears it: a vehicle can be saved before its driver is known.
+                          onClick={() => setDriver(selected ? "" : option.value)}
+                          aria-pressed={selected}
+                          className={cn(
+                            "flex items-center gap-3 rounded-lg border p-3 text-left transition-colors",
+                            selected ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:border-primary/40",
+                          )}
+                        >
+                          <UserRound className={cn("size-5 shrink-0", selected ? "text-primary" : "text-muted-foreground")} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold">{option.name}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {[option.phone ? formatPhone(option.phone) : null, option.note].filter(Boolean).join(" · ")}
+                            </span>
+                            {other ? (
+                              <span className="block text-xs font-medium text-[var(--warning)]">Already on {other.challanNumber}</span>
+                            ) : null}
+                          </span>
+                          {selected ? <Check className="size-4 text-primary" /> : null}
+                        </button>
+                      );
+                    })}
+                    {canAddTruck ? (
+                      <button
+                        type="button"
+                        onClick={() => setAddingDriver(true)}
+                        className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3 text-left text-sm font-medium text-primary transition-colors hover:border-primary"
+                      >
+                        <Plus className="size-5" />
+                        Add a new driver
+                      </button>
+                    ) : null}
+                  </div>
+                  {drivers.isSuccess && driverOptions.length === 0 && !canAddTruck ? (
+                    <p className="text-sm text-muted-foreground">No drivers saved yet. Someone who looks after Trucks can add them.</p>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Driver name">
-                  {(props) => <Input {...props} value={text.driverName} onChange={set("driverName")} placeholder="Ramesh" />}
-                </Field>
-                <Field label="Driver phone" required={mode === "PORTER"}>
-                  {(props) => <Input {...props} value={text.driverPhone} onChange={set("driverPhone")} inputMode="tel" placeholder="+91 98250 00000" />}
-                </Field>
+                {mode === "PORTER" ? (
+                  <>
+                    <Field label="Driver name">
+                      {(props) => <Input {...props} value={text.driverName} onChange={set("driverName")} placeholder="Ramesh" />}
+                    </Field>
+                    <Field label="Driver phone" required>
+                      {(props) => <Input {...props} value={text.driverPhone} onChange={set("driverPhone")} inputMode="tel" placeholder="+91 98250 00000" />}
+                    </Field>
+                  </>
+                ) : null}
                 <Field label="Leaving on">
                   {(props) => <Input {...props} type="date" value={text.dispatchOn} onChange={set("dispatchOn")} />}
                 </Field>
@@ -600,6 +691,9 @@ export function ChallanDialog({
             queryClient.invalidateQueries({ queryKey: masterDataKeys.trucks });
           }}
         />
+      ) : null}
+      {addingDriver ? (
+        <DriverDialog onClose={() => setAddingDriver(false)} onCreated={(created) => setDriver(created.id)} />
       ) : null}
     </>
   );

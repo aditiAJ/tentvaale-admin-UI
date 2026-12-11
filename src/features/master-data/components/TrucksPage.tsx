@@ -6,6 +6,7 @@ import { Plus, Search, Truck } from "lucide-react";
 import { deleteTruck, listTrucks, masterDataKeys } from "@/features/master-data/api";
 import type { TruckView } from "@/features/master-data/types";
 import { TruckDialog } from "@/features/master-data/components/TruckDialog";
+import { DriversPanel } from "@/features/master-data/components/DriversPanel";
 import { RowActions } from "@/features/master-data/components/RowActions";
 import { makeAndModel, truckStatus, vehicleTypeLabel, type TruckStatus } from "@/features/master-data/trucks";
 import { useCan } from "@/features/auth";
@@ -32,6 +33,12 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "maintenance", label: "In maintenance" },
   { id: "inactive", label: "Inactive" },
 ];
+
+const TABS = [
+  ["trucks", "Trucks"],
+  ["drivers", "Drivers"],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 const STATUS_ORDER: Record<TruckStatus, number> = { available: 0, maintenance: 1, inactive: 2 };
 
@@ -73,6 +80,7 @@ export function TrucksPage() {
   const canDelete = useCan("TRUCK_DELETE");
   const hasRowActions = canEdit || canDelete;
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<Tab>("trucks");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TruckView | null>(null);
   const [removing, setRemoving] = useState<TruckView | null>(null);
@@ -117,10 +125,10 @@ export function TrucksPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Trucks"
-        description="The fleet that moves stock to and from events."
+        title="Trucks & drivers"
+        description="The fleet that moves stock to and from events, and the people who drive it."
         actions={
-          canAdd ? (
+          canAdd && tab === "trucks" ? (
             <Button onClick={() => setCreating(true)}>
               <Plus />
               New truck
@@ -129,175 +137,218 @@ export function TrucksPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => {
-                setFilter(f.id);
-                setPage(1);
-              }}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                filter === f.id
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {f.label}
-              {data ? <span className="tabular ml-1.5 text-muted-foreground">{counts[f.id]}</span> : null}
-            </button>
-          ))}
-        </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setPage(1);
+      <div role="tablist" aria-label="Trucks and drivers" className="flex gap-1 border-b border-border">
+        {TABS.map(([id, label], index) => (
+          <button
+            key={id}
+            id={`trucks-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="trucks-tabpanel"
+            // One tab stop for the row; the arrow keys move between the tabs (the standard tab pattern).
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={(event) => {
+              const last = TABS.length - 1;
+              const next =
+                event.key === "ArrowRight" ? (index + 1) % TABS.length
+                : event.key === "ArrowLeft" ? (index + last) % TABS.length
+                : event.key === "Home" ? 0
+                : event.key === "End" ? last
+                : null;
+              if (next === null) return;
+              event.preventDefault();
+              setTab(TABS[next][0]);
+              document.getElementById(`trucks-tab-${TABS[next][0]}`)?.focus();
             }}
-            placeholder="Search registration, type, make or model"
-            className="pl-8"
-            aria-label="Search trucks"
-          />
-        </div>
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      <Card>
-        <TableWrapper>
-          <Table>
-            <THead>
-              <tr>
-                <SortHeader label="Registration" column="registration" sort={sort} onSort={onSort} />
-                <SortHeader label="Vehicle" column="vehicle" sort={sort} onSort={onSort} />
-                <SortHeader label="Load" column="load" sort={sort} onSort={onSort} className="text-right" />
-                <SortHeader label="Cargo space" column="space" sort={sort} onSort={onSort} className="text-right" />
-                <SortHeader label="Status" column="status" sort={sort} onSort={onSort} />
-                {hasRowActions ? (
-                  <TH className="text-right">
-                    <span className="sr-only">Actions</span>
-                  </TH>
-                ) : null}
-              </tr>
-            </THead>
-            <TBody>
-              {isPending ? <TableSkeleton columns={columns} /> : null}
-
-              {!isPending
-                ? rows.map((truck) => {
-                    const type = vehicleTypeLabel(truck.vehicleType);
-                    const name = makeAndModel(truck);
-                    return (
-                      <TR key={truck.id} className={cn(truckStatus(truck) === "inactive" && "text-muted-foreground")}>
-                        <TD className="font-mono text-xs font-medium">
-                          {truck.registration}
-                          {truck.notes ? (
-                            <span className="block max-w-56 truncate font-sans font-normal text-muted-foreground" title={truck.notes}>
-                              {truck.notes}
-                            </span>
-                          ) : null}
-                        </TD>
-                        <TD className="text-xs">
-                          {type || name ? (
-                            <>
-                              <span className="font-medium">{type ?? name}</span>
-                              {type && name ? <span className="block text-muted-foreground">{name}</span> : null}
-                            </>
-                          ) : (
-                            dash
-                          )}
-                        </TD>
-                        <TD className="text-right tabular">{formatCount(truck.capacityKg)} kg</TD>
-                        <TD className="text-right tabular">
-                          {truck.volumeCapacityM3 == null ? dash : `${formatCount(truck.volumeCapacityM3)} m³`}
-                        </TD>
-                        <TD>
-                          <StatusBadge truck={truck} />
-                        </TD>
-                        {hasRowActions ? (
-                          <TD>
-                            <RowActions
-                              label={truck.registration}
-                              onEdit={canEdit ? () => setEditing(truck) : undefined}
-                              onRemove={canDelete ? () => setRemoving(truck) : undefined}
-                            />
-                          </TD>
-                        ) : null}
-                      </TR>
-                    );
-                  })
-                : null}
-            </TBody>
-          </Table>
-        </TableWrapper>
-
-        {isError ? (
-          <EmptyState
-            title="Could not load trucks"
-            description={error instanceof Error ? error.message : undefined}
-            action={
-              <Button variant="outline" onClick={() => refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        ) : null}
-
-        {!isPending && !isError && !all.length ? (
-          <EmptyState
-            icon={<Truck />}
-            title="No trucks yet"
-            description="Add the vehicles you send stock out in."
-            action={
-              canAdd ? (
-                <Button onClick={() => setCreating(true)}>
-                  <Plus />
-                  New truck
-                </Button>
-              ) : null
-            }
-          />
-        ) : null}
-
-        {!isPending && !isError && all.length > 0 && visible.length === 0 ? (
-          <EmptyState
-            title="No truck matches"
-            description="Try another word, or clear the filters."
-            action={
-              filtering ? (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setSearch("");
-                    setFilter("all");
+      <div role="tabpanel" id="trucks-tabpanel" aria-labelledby={`trucks-tab-${tab}`} className="space-y-4">
+        {tab === "drivers" ? (
+          <DriversPanel />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={filter === f.id}
+                    onClick={() => {
+                      setFilter(f.id);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                      filter === f.id
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border bg-card text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    {f.label}
+                    {data ? <span className="tabular ml-1.5 text-muted-foreground">{counts[f.id]}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
                     setPage(1);
                   }}
-                >
-                  Show all trucks
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : null}
+                  placeholder="Search registration, type, make or model"
+                  className="pl-8"
+                  aria-label="Search trucks"
+                />
+              </div>
+            </div>
 
-        {!isPending && !isError ? (
-          <Pagination
-            page={page}
-            pageSize={pageSize}
-            total={visible.length}
-            noun="trucks"
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        ) : null}
-      </Card>
+            <Card>
+              <TableWrapper>
+                <Table>
+                  <THead>
+                    <tr>
+                      <SortHeader label="Registration" column="registration" sort={sort} onSort={onSort} />
+                      <SortHeader label="Vehicle" column="vehicle" sort={sort} onSort={onSort} />
+                      <SortHeader label="Load" column="load" sort={sort} onSort={onSort} className="text-right" />
+                      <SortHeader label="Cargo space" column="space" sort={sort} onSort={onSort} className="text-right" />
+                      <SortHeader label="Status" column="status" sort={sort} onSort={onSort} />
+                      {hasRowActions ? (
+                        <TH className="text-right">
+                          <span className="sr-only">Actions</span>
+                        </TH>
+                      ) : null}
+                    </tr>
+                  </THead>
+                  <TBody>
+                    {isPending ? <TableSkeleton columns={columns} /> : null}
+
+                    {!isPending
+                      ? rows.map((truck) => {
+                          const type = vehicleTypeLabel(truck.vehicleType);
+                          const name = makeAndModel(truck);
+                          return (
+                            <TR key={truck.id} className={cn(truckStatus(truck) === "inactive" && "text-muted-foreground")}>
+                              <TD className="font-mono text-xs font-medium">
+                                {truck.registration}
+                                {truck.notes ? (
+                                  <span className="block max-w-56 truncate font-sans font-normal text-muted-foreground" title={truck.notes}>
+                                    {truck.notes}
+                                  </span>
+                                ) : null}
+                              </TD>
+                              <TD className="text-xs">
+                                {type || name ? (
+                                  <>
+                                    <span className="font-medium">{type ?? name}</span>
+                                    {type && name ? <span className="block text-muted-foreground">{name}</span> : null}
+                                  </>
+                                ) : (
+                                  dash
+                                )}
+                              </TD>
+                              <TD className="text-right tabular">{formatCount(truck.capacityKg)} kg</TD>
+                              <TD className="text-right tabular">
+                                {truck.volumeCapacityM3 == null ? dash : `${formatCount(truck.volumeCapacityM3)} m³`}
+                              </TD>
+                              <TD>
+                                <StatusBadge truck={truck} />
+                              </TD>
+                              {hasRowActions ? (
+                                <TD>
+                                  <RowActions
+                                    label={truck.registration}
+                                    onEdit={canEdit ? () => setEditing(truck) : undefined}
+                                    onRemove={canDelete ? () => setRemoving(truck) : undefined}
+                                  />
+                                </TD>
+                              ) : null}
+                            </TR>
+                          );
+                        })
+                      : null}
+                  </TBody>
+                </Table>
+              </TableWrapper>
+
+              {isError ? (
+                <EmptyState
+                  title="Could not load trucks"
+                  description={error instanceof Error ? error.message : undefined}
+                  action={
+                    <Button variant="outline" onClick={() => refetch()}>
+                      Try again
+                    </Button>
+                  }
+                />
+              ) : null}
+
+              {!isPending && !isError && !all.length ? (
+                <EmptyState
+                  icon={<Truck />}
+                  title="No trucks yet"
+                  description="Add the vehicles you send stock out in."
+                  action={
+                    canAdd ? (
+                      <Button onClick={() => setCreating(true)}>
+                        <Plus />
+                        New truck
+                      </Button>
+                    ) : null
+                  }
+                />
+              ) : null}
+
+              {!isPending && !isError && all.length > 0 && visible.length === 0 ? (
+                <EmptyState
+                  title="No truck matches"
+                  description="Try another word, or clear the filters."
+                  action={
+                    filtering ? (
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setSearch("");
+                          setFilter("all");
+                          setPage(1);
+                        }}
+                      >
+                        Show all trucks
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : null}
+
+              {!isPending && !isError ? (
+                <Pagination
+                  page={page}
+                  pageSize={pageSize}
+                  total={visible.length}
+                  noun="trucks"
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                />
+              ) : null}
+            </Card>
+          </>
+        )}
+      </div>
 
       {creating ? <TruckDialog onClose={() => setCreating(false)} /> : null}
       {editing ? <TruckDialog existing={editing} onClose={() => setEditing(null)} /> : null}

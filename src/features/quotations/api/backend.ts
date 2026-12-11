@@ -53,6 +53,7 @@ interface WireLine {
   colour?: string | null;
   lengthFt?: number | null;
   widthFt?: number | null;
+  bundleSection?: string | null;
   bundleGroupId?: string | null;
   bundleName?: string | null;
   bundleDiscountPercent?: number | null;
@@ -133,6 +134,7 @@ function lineFromWire(line: WireLine): QuotationLineView {
     paint: line.paint ?? null,
     lengthFt: line.lengthFt ?? null,
     widthFt: line.widthFt ?? null,
+    bundleSection: line.bundleSection ?? null,
     bundleGroupId: line.bundleGroupId ?? null,
     bundleName: line.bundleName ?? null,
     bundleDiscountPercent: line.bundleDiscountPercent ?? null,
@@ -273,6 +275,7 @@ export async function createQuotation(request: CreateQuotationRequest): Promise<
         colourId: line.colourId,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
+        bundleSection: line.bundleSection,
         ...functionBody(line),
       })),
       miniBundles: setsBody(request.miniBundles),
@@ -310,6 +313,7 @@ export async function updateQuotation(
         colourId: line.colourId,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
+        bundleSection: line.bundleSection,
         ...functionBody(line),
       })),
       miniBundles: setsBody(request.miniBundles),

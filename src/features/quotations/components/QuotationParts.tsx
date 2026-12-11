@@ -301,8 +301,20 @@ function LineRows({
             const { name, variant } = splitVariant(line.productName);
             const set = line.miniBundle;
             const startsSet = set && lines[index - 1]?.bundleGroupId !== line.bundleGroupId;
+            // A heading where the section of the event changes; "Other items" after the sections.
+            const section = line.bundleSection?.trim() ?? "";
+            const previousSection = index > 0 ? (lines[index - 1].bundleSection?.trim() ?? "") : "";
+            const startsSection =
+              section.toLowerCase() !== previousSection.toLowerCase() && (section !== "" || previousSection !== "");
             return (
               <Fragment key={line.id}>
+              {startsSection ? (
+                <tr className="border-t border-border">
+                  <td colSpan={stocks ? 7 : 6} className="px-4 pt-2.5 pb-1 text-xs font-semibold tracking-wide text-primary uppercase">
+                    {section || "Other items"}
+                  </td>
+                </tr>
+              ) : null}
               {startsSet ? (
                 <SetHeadingRow
                   name={line.bundleName ?? "Mini Bundle"}

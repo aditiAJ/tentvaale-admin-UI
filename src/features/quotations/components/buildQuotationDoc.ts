@@ -59,6 +59,7 @@ export async function buildQuotationDoc(
       name,
       variant,
       remark: line.remark ?? null,
+      section: line.bundleSection ?? null,
       paint: line.paint
         ? `Colour: ${line.paint.colour} (${paintMoney(line.paint.amount).replace(/\.00$/, "")} on this line). ${repaintMessage(line.paint.rate)}`
         : null,
@@ -83,6 +84,7 @@ export async function buildQuotationDoc(
       variant: null,
       remark: remarks.join("; ") || null,
       contents: describeContents(rowLines.map((l) => ({ name: l.productName, quantity: l.quantity, rateType: l.rateType }))),
+      section: line.bundleSection ?? null,
       quantity: set.sets,
       rateType: null,
       days: line.rentalDays,

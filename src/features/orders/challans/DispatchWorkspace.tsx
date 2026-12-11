@@ -26,6 +26,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { vehicleTypeLabel } from "@/features/master-data/trucks";
+import { formatPhone } from "@/features/master-data/drivers";
 import { listProducts, masterDataKeys } from "@/features/master-data/api";
 import { ProductPicture } from "@/features/master-data/components/BundleProductLibrary";
 import { useCan } from "@/features/auth";
@@ -790,14 +791,27 @@ function VehicleCard({
         <p className="text-sm">
           <strong>{pieces}</strong> pieces · from {pickups.join(", ") || "—"}
         </p>
-        {challan.driverName || challan.driverPhone || challan.dispatchOn ? (
+        {challan.driverName || challan.driverPhone ? (
+          <p className="flex items-center gap-2 rounded-lg bg-muted/50 px-2.5 py-1.5 text-sm">
+            <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="text-muted-foreground">Driver: </span>
+              <span className="font-medium">{challan.driverName ?? "Name not given"}</span>
+              {challan.driverPhone ? <span className="tabular text-muted-foreground"> · {formatPhone(challan.driverPhone)}</span> : null}
+            </span>
+          </p>
+        ) : isLoaded ? (
+          <p className="text-xs text-muted-foreground">No driver recorded</p>
+        ) : (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--warning)]">
+            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+            No driver assigned
+          </p>
+        )}
+        {challan.dispatchOn ? (
           <p className="text-xs text-muted-foreground">
-            {[
-              challan.driverName || challan.driverPhone ? `Driver ${[challan.driverName, challan.driverPhone].filter(Boolean).join(", ")}` : null,
-              challan.dispatchOn ? `Leaves ${formatEventDate(challan.dispatchOn)}${challan.dispatchTime ? ` ${challan.dispatchTime}` : ""}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            Leaves {formatEventDate(challan.dispatchOn)}
+            {challan.dispatchTime ? ` ${challan.dispatchTime}` : ""}
           </p>
         ) : null}
         {isLoaded ? (

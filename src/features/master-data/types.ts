@@ -809,6 +809,22 @@ export interface SetSupplierStockRequest {
 
 export type UpdateTruckRequest = CreateTruckRequest;
 
+/** One of the company's own drivers, kept with the trucks under the same permissions. Real backend only. */
+export interface DriverView {
+  id: string;
+  name: string;
+  /** Ten digits, as the server keeps it. */
+  phone: string;
+  licenceNumber: string | null;
+}
+
+/** An edit replaces every field; an empty licence number clears it. */
+export interface DriverRequest {
+  name: string;
+  phone: string;
+  licenceNumber?: string;
+}
+
 /** The storefront details are replaced in full, like the component list. */
 export interface CreateBundleRequest extends BundleStorefrontDetails {
   name: string;

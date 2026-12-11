@@ -45,6 +45,10 @@ export {
   createTruck,
   updateTruck,
   deleteTruck,
+  listDrivers,
+  createDriver,
+  updateDriver,
+  deleteDriver,
   listPaymentModes,
   createPaymentMode,
   updatePaymentMode,
@@ -78,6 +82,7 @@ export { BundleDialog } from "./components/BundleDialog";
 export { FeaturedCollectionDialog } from "./components/FeaturedCollectionDialog";
 export { WarehouseDialog } from "./components/WarehouseDialog";
 export { TruckDialog } from "./components/TruckDialog";
+export { DriverDialog } from "./components/DriverDialog";
 export { MediaThumb } from "./components/MediaThumb";
 export { useLineMedia, useProductMedia } from "./useProductMedia";
 export type {
@@ -110,4 +115,6 @@ export type {
   TruckView,
   CreateTruckRequest,
   UpdateTruckRequest,
+  DriverView,
+  DriverRequest,
 } from "./types";
