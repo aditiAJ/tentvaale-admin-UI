@@ -89,6 +89,8 @@ const schema = z.object({
           .regex(/^(\d{1,2}(\.\d{1,2})?)?$/, "A percentage such as 10 or 12.5")
           .refine((value) => Number(value) <= 90, "At most 90%"),
         variantIds: z.array(z.string()),
+        // Checked as each file is added, by the picture field itself.
+        images: z.array(z.custom<MediaAsset>()),
       }),
     )
     .max(COMBINATION_LIMIT, `At most ${COMBINATION_LIMIT} combinations`),
@@ -154,6 +156,8 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
     (existing?.images ?? []).map((image) => ({ ...mediaFromUrl(image.url), thumbnailUrl: image.thumbnailUrl })),
   );
   const [mediaBusy, setMediaBusy] = useState(false);
+  // The combinations whose pictures are still being read, by their row.
+  const [busyRows, setBusyRows] = useState<string[]>([]);
   const [tab, setTab] = useState<"details" | "combinations">("details");
 
   const products = useQuery({ queryKey: masterDataKeys.products, queryFn: ({ signal }) => listProducts(signal) });
@@ -191,6 +195,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
         name: combination.name,
         discountPercent: combination.discountPercent ? String(combination.discountPercent) : "",
         variantIds: combination.variantIds,
+        images: combination.images.map((image) => ({ ...mediaFromUrl(image.url), thumbnailUrl: image.thumbnailUrl })),
       })),
     },
   });
@@ -363,6 +368,19 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
             discountPercent: Number(combination.discountPercent),
             // A product removed from the set since it was picked is dropped.
             variantIds: combination.variantIds.filter((id) => values.components.some((line) => line.variantId === id)),
+            images: combination.images.flatMap((item) =>
+              item.kind === "IMAGE" && item.url
+                ? [
+                    {
+                      url: item.url,
+                      thumbnailUrl: item.thumbnailUrl ?? null,
+                      altText:
+                        existing?.combinations.flatMap((c) => c.images).find((image) => image.url === item.url)?.altText ??
+                        null,
+                    },
+                  ]
+                : [],
+            ),
           })),
         },
         existing?.id,
@@ -406,7 +424,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
           <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
             Cancel
           </Button>
-          <Button form={FORM_ID} type="submit" disabled={mutation.isPending || mediaBusy}>
+          <Button form={FORM_ID} type="submit" disabled={mutation.isPending || mediaBusy || busyRows.length > 0}>
             {mutation.isPending ? <Loader2 className="animate-spin" /> : null}
             {existing ? "Save changes" : "Create Mini Bundle"}
           </Button>
@@ -419,7 +437,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
         noValidate
         onSubmit={handleSubmit(
           (values) => {
-            if (mediaBusy) return;
+            if (mediaBusy || busyRows.length > 0) return;
             setFormError(null);
             mutation.mutate(values);
           },
@@ -520,6 +538,27 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                     {rowErrors?.variantIds?.message ? (
                       <p className="text-xs text-destructive">{rowErrors.variantIds.message}</p>
                     ) : null}
+                    <div className="space-y-1.5">
+                      <p className="text-sm font-medium">Photos of this combination</p>
+                      <p className="text-xs text-muted-foreground">
+                        Shown in the shop when it is picked, the first one first. With none, the Mini Bundle&apos;s photos stay.
+                      </p>
+                      <Controller
+                        control={control}
+                        name={`combinations.${index}.images`}
+                        render={({ field }) => (
+                          <MediaField
+                            media={field.value}
+                            limits={IMAGE_LIMITS}
+                            onChange={field.onChange}
+                            onBusyChange={(busy) =>
+                              setBusyRows((rows) => (busy ? [...rows, row.id] : rows.filter((id) => id !== row.id)))
+                            }
+                            disabled={mutation.isPending}
+                          />
+                        )}
+                      />
+                    </div>
                     <p className="text-sm text-muted-foreground" aria-live="polite">
                       {picked.length} of {fields.length} products · per day{" "}
                       <span className="font-semibold text-foreground tabular">
@@ -536,7 +575,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => combinationRows.append({ name: "", discountPercent: "", variantIds: [] })}
+                onClick={() => combinationRows.append({ name: "", discountPercent: "", variantIds: [], images: [] })}
                 disabled={mutation.isPending || combinationRows.fields.length >= COMBINATION_LIMIT}
               >
                 <Plus />

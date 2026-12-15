@@ -11,7 +11,8 @@ import { ListPlus, Loader2, Package, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeQuotationEventDate, createQuotation, quotationKeys, updateQuotation } from "@/features/quotations/api";
 import type { QuotationView } from "@/features/quotations/types";
-import { listCustomers, listProducts, masterDataKeys } from "@/features/master-data/api";
+import { listCategories, listCustomers, listProducts, masterDataKeys } from "@/features/master-data/api";
+import { OneTimePhoto } from "@/features/quotations/components/OneTimePhoto";
 import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
 import { paintMoney, repaintMessage } from "@/features/quotations/paint";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
@@ -116,6 +117,9 @@ const schema = z.object({
         rateOverride: z.boolean(),
         // A one-time line is quoted by the name and rate typed here, not taken from the catalogue.
         oneTime: z.boolean(),
+        // A one-time line's own category and picture; "" for none.
+        category: z.string(),
+        imageUrl: z.string(),
         oneTimeName: z.string().trim().max(200, "Maximum 200 characters"),
         oneTimeRateType: z.enum(RATE_TYPES),
         // The function the line is for ("" for none).
@@ -174,6 +178,8 @@ const emptyLine = () => ({
   unitRatePerDay: "",
   rateOverride: false,
   oneTime: false,
+  category: "",
+  imageUrl: "",
   oneTimeName: "",
   oneTimeRateType: "Qty" as const,
   remark: "",
@@ -313,6 +319,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             rateOverride: false,
             oneTime: Boolean(line.oneTime),
             oneTimeName: line.oneTime ? line.productName : "",
+            category: line.oneTime ? (line.categoryName ?? "") : "",
+            imageUrl: line.oneTime ? (line.imageUrl ?? "") : "",
             oneTimeRateType: line.rateType ?? "Qty",
             remark: line.remark ?? "",
             colourId: line.paint ? String(line.paint.colourId) : "",
@@ -769,6 +777,10 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       };
     });
 
+  const categories = useQuery({ queryKey: masterDataKeys.categories, queryFn: ({ signal }) => listCategories(signal) });
+  // Pictures of one-time lines still being uploaded.
+  const [uploading, setUploading] = useState(0);
+
   const mutation = useMutation({
     mutationFn: async ({ values, customerId }: { values: FormOutput; customerId: string }) => {
       if (existing) {
@@ -812,6 +824,9 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             unitRatePerDay: line.oneTime || line.rateOverride ? line.unitRatePerDay : undefined,
             oneTimeName: line.oneTime ? line.oneTimeName : undefined,
             oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
+            // "" takes a saved one off.
+            categoryName: line.oneTime ? line.category : undefined,
+            imageUrl: line.oneTime ? line.imageUrl : undefined,
             remark: line.remark,
             colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
             bundleSection: line.section,
@@ -833,7 +848,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
         installationCharge: values.installationCharge,
         ...discountRequest(values),
         validUntil: values.validUntil,
-        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, remark, colourId, functionKey, section }, index]) => ({
+        lines: byFunction(values.lines, values.functions).map((index) => [values.lines[index], index] as const).map(([{ productId, variantId, quantity, rentalDays, unitRatePerDay, rateOverride, oneTime, oneTimeName, oneTimeRateType, category, imageUrl, remark, colourId, functionKey, section }, index]) => ({
           ...sidesFor(values.lines[index], index),
           ...functionFields(functionKey, values.functions),
           productId: oneTime ? "" : productId,
@@ -843,6 +858,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           unitRatePerDay: oneTime || rateOverride ? unitRatePerDay : undefined,
           oneTimeName: oneTime ? oneTimeName : undefined,
           oneTimeRateType: oneTime ? oneTimeRateType : undefined,
+          categoryName: oneTime && category ? category : undefined,
+          imageUrl: oneTime && imageUrl ? imageUrl : undefined,
           remark,
           colourId: !oneTime && colourId ? Number(colourId) : undefined,
           bundleSection: section || undefined,
@@ -987,7 +1004,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button type="submit" disabled={mutation.isPending || uploading > 0}>
               {mutation.isPending ? <Loader2 className="animate-spin" /> : null}
               {existing ? "Save changes" : "Create quotation"}
             </Button>
@@ -1308,6 +1325,26 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                         <p className="min-w-52 pt-1.5 text-sm">{setLine.productName}</p>
                       ) : line?.oneTime ? (
                         <div className="min-w-52 space-y-1.5">
+                          <Select
+                            value={line.category}
+                            onChange={(event) => setValue(`lines.${index}.category`, event.target.value, { shouldDirty: true })}
+                            aria-label={`Category of one-time product ${index + 1}`}
+                            disabled={mutation.isPending || categories.isPending}
+                            className="h-8 text-xs"
+                          >
+                            <option value="">{categories.isPending ? "Loading categories" : "Choose a category"}</option>
+                            {/* One saved earlier stays choosable after its category is renamed or switched off. */}
+                            {line.category && !categories.data?.some((c) => c.active && c.name === line.category) ? (
+                              <option value={line.category}>{line.category}</option>
+                            ) : null}
+                            {(categories.data ?? [])
+                              .filter((category) => category.active)
+                              .map((category) => (
+                                <option key={category.id} value={category.name}>
+                                  {category.name}
+                                </option>
+                              ))}
+                          </Select>
                           <Input
                             {...register(`lines.${index}.oneTimeName`)}
                             placeholder="One-time product name"
@@ -1319,6 +1356,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           {rowErrors?.oneTimeName ? (
                             <p className="text-xs text-destructive">{rowErrors.oneTimeName.message}</p>
                           ) : null}
+                          <OneTimePhoto
+                            url={line.imageUrl}
+                            label={`Photo of one-time product ${index + 1}`}
+                            disabled={mutation.isPending}
+                            onChange={(url) => setValue(`lines.${index}.imageUrl`, url, { shouldDirty: true })}
+                            onBusy={(busy) => setUploading((count) => count + (busy ? 1 : -1))}
+                          />
                           <div className="flex items-center gap-2">
                             <Select
                               {...register(`lines.${index}.oneTimeRateType`)}
@@ -1338,6 +1382,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                               onClick={() => {
                                 setValue(`lines.${index}.oneTime`, false);
                                 setValue(`lines.${index}.oneTimeName`, "");
+                                setValue(`lines.${index}.category`, "");
+                                setValue(`lines.${index}.imageUrl`, "");
                                 setValue(`lines.${index}.lineId`, "");
                                 setValue(`lines.${index}.unitRatePerDay`, "");
                                 setValue(`lines.${index}.rateOverride`, false);
@@ -1365,6 +1411,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                                   setValue(`lines.${index}.oneTime`, true);
                                   setValue(`lines.${index}.colourId`, "");
                                   setValue(`lines.${index}.oneTimeName`, typed);
+                                  setValue(`lines.${index}.category`, "");
+                                  setValue(`lines.${index}.imageUrl`, "");
                                   setValue(`lines.${index}.productId`, "");
                                   setValue(`lines.${index}.variantId`, "");
                                   setValue(`lines.${index}.lineId`, "");

@@ -132,6 +132,14 @@ export function MiniBundleDetailsDialog({
               );
               return (
                 <li key={combination.name} className="flex gap-3 p-3">
+                  {combination.images[0] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={combination.images[0].thumbnailUrl ?? combination.images[0].url}
+                      alt={combination.images[0].altText ?? ""}
+                      className="size-12 shrink-0 rounded border border-border bg-muted object-contain"
+                    />
+                  ) : null}
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">{combination.name}</p>
                     <p className="text-xs text-muted-foreground">{items.map(itemName).join(", ")}</p>

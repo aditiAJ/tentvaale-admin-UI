@@ -50,6 +50,8 @@ export interface MiniBundleCombination {
   name: string;
   discountPercent: number;
   variantIds: string[];
+  /** Its own pictures, shown in the shop when it is picked; none keeps the Mini Bundle's. */
+  images: MiniBundleImage[];
 }
 
 export interface MiniBundle {
@@ -117,7 +119,7 @@ interface WireMiniBundle extends Omit<MiniBundle, "id" | "subCategoryId" | "occa
   subCategoryId: Id;
   occasionIds: Id[];
   items: WireItem[];
-  combinations?: { name: string; discountPercent: number; variantIds: Id[] }[];
+  combinations?: { name: string; discountPercent: number; variantIds: Id[]; images?: MiniBundleImage[] }[];
 }
 
 function fromWire(wire: WireMiniBundle): MiniBundle {
@@ -130,7 +132,7 @@ function fromWire(wire: WireMiniBundle): MiniBundle {
     description: wire.description ?? null,
     hsnCode: wire.hsnCode ?? null,
     occasionIds: wire.occasionIds.map(String),
-    combinations: (wire.combinations ?? []).map((c) => ({ ...c, variantIds: c.variantIds.map(String) })),
+    combinations: (wire.combinations ?? []).map((c) => ({ ...c, variantIds: c.variantIds.map(String), images: c.images ?? [] })),
     items: wire.items.map((item) => ({
       ...item,
       productId: String(item.productId),

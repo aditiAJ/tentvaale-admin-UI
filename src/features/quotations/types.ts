@@ -164,6 +164,9 @@ export interface CreateQuotationLineRequest extends FunctionFields {
   /** The name of a one-time line (one not in the catalogue), and how it is charged. */
   oneTimeName?: string;
   oneTimeRateType?: RateType;
+  /** A one-time line's category and uploaded picture. */
+  categoryName?: string;
+  imageUrl?: string;
   /** What the line is for (a purpose or remark), up to 300 characters. */
   remark?: string;
   /** The colour of a paintable product. */
@@ -240,6 +243,9 @@ export interface UpdateQuotationLineRequest extends FunctionFields {
   unitRatePerDay?: number;
   oneTimeName?: string;
   oneTimeRateType?: RateType;
+  /** A one-time line's category and picture. Left out, a kept line keeps them; "" removes. */
+  categoryName?: string;
+  imageUrl?: string;
   remark?: string;
   /** Left out, a kept line keeps its colour. */
   colourId?: number;

@@ -6,6 +6,7 @@ import type { QuotationBucket } from "@/features/quotations/source";
 import { discountLabel } from "@/features/quotations/discount";
 import { paintMoney } from "@/features/quotations/paint";
 import { MediaThumb, useLineMedia } from "@/features/master-data";
+import { mediaFromUrl } from "@/features/master-data/api/backend";
 import { quantityLabel } from "@/features/master-data/storefront";
 import { formatMoney, type Money } from "@/lib/money";
 import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
@@ -343,7 +344,10 @@ function LineRows({
                 <TD className="tabular text-muted-foreground">{before + index + 1}</TD>
                 <TD>
                   <div className="flex items-center gap-2.5">
-                    <MediaThumb media={media(line.productId, line.variantId)} />
+                    {/* A one-time line has no product to take a picture from: it shows the one uploaded for it. */}
+                    <MediaThumb
+                      media={line.oneTime && line.imageUrl ? [mediaFromUrl(line.imageUrl)] : media(line.productId, line.variantId)}
+                    />
                     <div className="min-w-0">
                       <span className="font-medium">{name}</span>
                       {variant ? <Badge className="ml-1.5 align-middle">{variant}</Badge> : null}
