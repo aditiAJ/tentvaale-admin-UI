@@ -22,6 +22,7 @@ import { listMiniBundles, miniBundleKeys } from "@/features/master-data/api/mini
 import { NewSetCard, SavedSetHeader, newSetLines, newSetStockLines, swapsOf, type SetRate } from "@/features/quotations/components/MiniBundleSetRows";
 import { bundleDiscountTotal, wholeNumber, type DiscountLine } from "@/features/quotations/miniSets";
 import { BUNDLE_SECTION_PRESETS } from "@/features/master-data/bundles";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import type { ProductVariantView, ProductView } from "@/features/master-data/types";
 import { dashboardKeys } from "@/features/dashboard/api";
 import { ApiError } from "@/services/api-client";
@@ -733,6 +734,11 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     (name, position, all) => all.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === position,
   );
 
+  const sectionOptions: ComboboxOption[] = sectionChoices.map((name) => ({
+    value: name,
+    hint: BUNDLE_SECTION_PRESETS.includes(name) ? undefined : "on this quotation",
+  }));
+
   /** The positions in the form of one saved set's lines. */
   const membersOf = (groupId: string) =>
     getValues("lines").flatMap((line, index) => (setLineOf(line)?.bundleGroupId === groupId ? [index] : []));
@@ -1220,15 +1226,6 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               </tr>
             </THead>
             <TBody>
-              <tr hidden>
-                <td>
-                  <datalist id="quotation-sections">
-                    {sectionChoices.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                </td>
-              </tr>
               {byFunction(watchedLines, functions).map((index, position, order) => {
                 const field = fields[index];
                 if (!field) return null;
@@ -1571,32 +1568,25 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           ))}
                         </Select>
                       ) : null}
-                      {/* Applied when the box is left (or on Enter), so the line does not jump to its group while typing. */}
-                      <Input
-                        key={`${field.id}:${line?.section ?? ""}`}
-                        defaultValue={line?.section ?? ""}
-                        list="quotation-sections"
-                        placeholder="Section (optional), e.g. Entry Gate"
-                        aria-label={`Section for line ${position + 1}`}
-                        aria-invalid={Boolean(rowErrors?.section)}
-                        maxLength={100}
-                        disabled={mutation.isPending}
-                        className="mt-1.5 h-8 text-xs"
-                        onBlur={(event) => {
-                          const next = event.currentTarget.value.trim();
-                          if (next === (line?.section ?? "")) return;
-                          // A Mini Bundle's sets stay together, so they move to a section together.
-                          (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
-                            setValue(`lines.${member}.section`, next, { shouldDirty: true, shouldValidate: true }),
-                          );
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            event.currentTarget.blur();
-                          }
-                        }}
-                      />
+                      {/* Picked from the list, or typed as a new name; a pick is what moves the line to its group. */}
+                      <div className="mt-1.5">
+                        <Combobox
+                          value={line?.section ?? ""}
+                          options={sectionOptions}
+                          placeholder="Section (optional)"
+                          aria-label={`Section for line ${position + 1}`}
+                          aria-invalid={Boolean(rowErrors?.section)}
+                          disabled={mutation.isPending}
+                          onChange={(next) => {
+                            const name = next.trim();
+                            if (name === (line?.section ?? "")) return;
+                            // A Mini Bundle's sets stay together, so they move to a section together.
+                            (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
+                              setValue(`lines.${member}.section`, name, { shouldDirty: true, shouldValidate: true }),
+                            );
+                          }}
+                        />
+                      </div>
                       {rowErrors?.section ? <p className="mt-1 text-xs text-destructive">{rowErrors.section.message}</p> : null}
                       {rowErrors?.remark ? <p className="mt-1 text-xs text-destructive">{rowErrors.remark.message}</p> : null}
                     </TD>
