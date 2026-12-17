@@ -30,6 +30,7 @@ import {
 } from "@/features/master-data/types";
 import { MediaField } from "@/features/master-data/components/MediaField";
 import { MediaThumb } from "@/features/master-data/components/MediaThumb";
+import { SetColourSelect } from "@/features/master-data/components/SetColourSelect";
 import { useCan } from "@/features/auth";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
@@ -76,6 +77,8 @@ const schema = z.object({
         variantId: z.string(),
         quantity: positiveIntegerField("Quantity"),
         swaps: z.array(z.object({ productId: z.string(), variantId: z.string() })),
+        // A repaint product's colour in this set; "" for a product sold in one colour.
+        colourId: z.string(),
       }),
     )
     .min(1, "A Mini Bundle needs at least one product"),
@@ -189,6 +192,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
         productId: item.productId,
         variantId: item.variantId,
         quantity: String(item.quantity),
+        colourId: item.colourId ?? "",
         swaps: item.swapOptions.map((swap) => ({ productId: swap.productId, variantId: swap.variantId })),
       })),
       combinations: (existing?.combinations ?? []).map((combination) => ({
@@ -319,6 +323,8 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
         productId: line.productId,
         variantId: line.variantId ?? "",
         quantity: String(line.quantity),
+        // A product added again keeps the colour it had.
+        colourId: current.find((before) => before.productId === line.productId && before.variantId === (line.variantId ?? ""))?.colourId ?? "",
         swaps:
           current.find(
             (before) => before.productId === line.productId && before.variantId === (line.variantId ?? ""),
@@ -357,6 +363,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
             productId: line.productId,
             variantId: line.variantId || undefined,
             quantity: line.quantity,
+            colourId: line.colourId || undefined,
             swapOptions: line.swaps.map((swap) => ({
               productId: swap.productId,
               variantId: swap.variantId || undefined,
@@ -721,6 +728,14 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                           aria-invalid={Boolean(rowError)}
                           className="tabular h-8 w-20 text-right"
                           disabled={mutation.isPending}
+                        />
+                        <SetColourSelect
+                          productId={field.productId}
+                          value={watched?.[index]?.colourId ?? ""}
+                          label={label}
+                          disabled={mutation.isPending}
+                          onChange={(colourId) => setValue(`components.${index}.colourId`, colourId, { shouldDirty: true })}
+                          className="h-8 w-36 text-xs"
                         />
                         <span className="w-10 text-xs text-muted-foreground">
                           {unitLabel(product?.rateType ?? stored?.rateType)}

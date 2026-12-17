@@ -79,6 +79,53 @@ export function paintAnswer(
  * For one line that is leaving: how many were already the colour (their repaint charge is credited), and for the rest,
  * what colour they were painted over.
  */
+/**
+ * What the order's colour plan says for units going out now (repaint refinement): units already painted for the order on
+ * the Repaint jobs tab go as "recorded on the Repaint page", the rest of the plan as painted over from its colours, and
+ * the others as already the colour. Null when the line has no plan. Staff can still change every number.
+ */
+export function planFill(
+  order: { lines: { productId: number | string | null; paint?: { colourId: number; sources?: string | null } | null; repaint?: { charged: number } | null }[] } | undefined,
+  jobs: { orderId: string; productId: number; colourId: number; sources: { colourId: number; planned: number; done: number }[] }[] | undefined,
+  orderId: string,
+  productId: number | string,
+  colourId: number,
+  loaded: number,
+): PaintValue | null {
+  const line = order?.lines.find(
+    (l) => String(l.productId) === String(productId) && l.paint?.colourId === colourId && l.paint?.sources != null,
+  );
+  if (!line?.paint) return null;
+  const planned = (line.paint.sources ?? "")
+    .split(",")
+    .filter(Boolean)
+    .map((part) => {
+      const [id, units] = part.split(":");
+      return { colourId: Number(id), planned: Number(units) };
+    });
+  const job = jobs?.find((j) => j.orderId === orderId && String(j.productId) === String(productId) && j.colourId === colourId);
+  const doneOf = (id: number) => job?.sources.find((s) => s.colourId === id)?.done ?? 0;
+  const done = planned.reduce((sum, s) => sum + doneOf(s.colourId), 0);
+  // Units sent painted on earlier trucks count first against what was painted ahead, then against the rest of the plan.
+  let charged = line.repaint?.charged ?? 0;
+  const earlierLeft = Math.max(done - charged, 0);
+  charged = Math.max(charged - done, 0);
+  let room = loaded;
+  const earlier = Math.min(earlierLeft, room);
+  room -= earlier;
+  const over: Record<number, string> = {};
+  for (const source of planned) {
+    let left = source.planned - doneOf(source.colourId);
+    const used = Math.min(charged, left);
+    charged -= used;
+    left -= used;
+    const take = Math.min(left, room);
+    if (take > 0) over[source.colourId] = String(take);
+    room -= take;
+  }
+  return { already: String(room), over, earlier: earlier ? String(earlier) : "" };
+}
+
 export function PaintQuestions({
   name,
   colourId,
@@ -88,7 +135,10 @@ export function PaintQuestions({
   value,
   disabled,
   onChange,
+  plan,
 }: {
+  /** What the order's colour plan says for these units; offered as one click. */
+  plan?: PaintValue | null;
   name: string;
   colourId: number;
   quantity: number;
@@ -107,6 +157,16 @@ export function PaintQuestions({
 
   return (
     <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm" role="group" aria-label={`Colour of ${name}`}>
+      {plan ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(plan)}
+          className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+        >
+          Fill in from the colour plan
+        </button>
+      ) : null}
       <label className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">
           How many of the {quantity} were already {colour}?

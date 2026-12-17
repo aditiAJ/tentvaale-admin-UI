@@ -43,6 +43,8 @@ export interface MiniBundleItem {
   productActive: boolean;
   variantActive: boolean;
   swapOptions: MiniBundleSwap[];
+  /** A repaint product's colour in this set; null for a product sold in one colour. */
+  colourId: string | null;
 }
 
 /** Some of the items sold together under a name, at a discount of their own. */
@@ -92,6 +94,7 @@ export interface MiniBundleRequest {
     variantId?: string;
     quantity: number;
     swapOptions: { productId: string; variantId?: string }[];
+    colourId?: string;
   }[];
   discountPercent: number;
   hsnCode: string | null;
@@ -107,7 +110,8 @@ interface WireSwap extends Omit<MiniBundleSwap, "productId" | "variantId"> {
   variantId: Id;
 }
 
-interface WireItem extends Omit<MiniBundleItem, "productId" | "variantId" | "rateType" | "swapOptions"> {
+interface WireItem extends Omit<MiniBundleItem, "productId" | "variantId" | "rateType" | "swapOptions" | "colourId"> {
+  colourId?: Id | null;
   productId: Id;
   variantId: Id;
   rateType: "QTY" | "SQFT" | "RFT";
@@ -139,6 +143,7 @@ function fromWire(wire: WireMiniBundle): MiniBundle {
       variantId: String(item.variantId),
       variantName: item.variantName ?? null,
       rateType: RATE_FROM_WIRE[item.rateType],
+      colourId: item.colourId == null ? null : String(item.colourId),
       swapOptions: item.swapOptions.map((swap) => ({
         ...swap,
         productId: String(swap.productId),
@@ -163,6 +168,7 @@ function toBody(request: MiniBundleRequest) {
       productId: Number(item.productId),
       variantId: variant(item.variantId),
       quantity: item.quantity,
+      colourId: item.colourId ? Number(item.colourId) : undefined,
       swapOptions: item.swapOptions.map((swap) => ({
         productId: Number(swap.productId),
         variantId: variant(swap.variantId),

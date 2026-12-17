@@ -171,6 +171,8 @@ export interface CreateQuotationLineRequest extends FunctionFields {
   remark?: string;
   /** The colour of a paintable product. */
   colourId?: number;
+  /** The colour plan of a paintable line; left out keeps a saved line's plan (a new line has none). */
+  paintPlan?: { colourId: number; quantity: number }[];
   /** An area line's sides in feet, both or neither; they must make the quantity. */
   lengthFt?: number;
   widthFt?: number;
@@ -249,6 +251,8 @@ export interface UpdateQuotationLineRequest extends FunctionFields {
   remark?: string;
   /** Left out, a kept line keeps its colour. */
   colourId?: number;
+  /** The colour plan of a paintable line; left out keeps a saved line's plan (a new line has none). */
+  paintPlan?: { colourId: number; quantity: number }[];
   lengthFt?: number;
   widthFt?: number;
   /** The line's section ("Entry Gate"); left out keeps it, empty takes it out of one. */

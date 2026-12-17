@@ -44,6 +44,22 @@ export interface RepaintRequest {
   cost?: number;
   doneOn?: string;
   notes?: string;
+  /** The order the units are painted for ahead of dispatch. */
+  orderId?: string;
+}
+
+export interface RepaintJob {
+  orderId: string;
+  orderNumber: string;
+  eventDate: string | null;
+  status: string;
+  productId: number;
+  productName: string;
+  colourId: number;
+  colour: string;
+  sources: { colourId: number; colour: string; planned: number; done: number }[];
+  /** Units still to paint over all sources. */
+  left: number;
 }
 
 const BASE = "/admin/inventory";
@@ -58,7 +74,11 @@ export const listRepaints = (signal?: AbortSignal): Promise<RepaintView[]> =>
 export const createRepaint = (body: RepaintRequest): Promise<RepaintView> =>
   IS_MOCK ? needsBackend() : apiFetch(`${BASE}/repaints`, { method: "POST", body });
 
+export const listRepaintJobs = (signal?: AbortSignal): Promise<RepaintJob[]> =>
+  IS_MOCK ? needsBackend() : apiFetch(`${BASE}/repaint-jobs`, { signal });
+
 export const repaintKeys = {
   stock: ["inventory", "paintable-stock"] as const,
   history: ["inventory", "repaints"] as const,
+  jobs: ["inventory", "repaint-jobs"] as const,
 };

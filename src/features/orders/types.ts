@@ -44,7 +44,16 @@ export interface OrderLineView {
   /** Set on a paintable line: its colour and repaint charge as quoted. */
   paint?: import("@/features/quotations/paint").LinePaint | null;
   /** What became of the repaint charge, in units; absent unless the line is paintable. */
-  repaint?: { waived: number; notSent: number; charged: number; pending: number } | null;
+  repaint?: {
+    waived: number;
+    notSent: number;
+    charged: number;
+    pending: number;
+    /** Units the order charges painting for: the colour plan's, or every unit without one. */
+    planned?: number;
+    /** Units painted beyond the plan, added to the repaint charge. */
+    extra?: number;
+  } | null;
   /** What the quantity counts; null on an order made before it was recorded (the product says, then). */
   rateType?: "QTY" | "SQFT" | "RFT" | null;
   /** Set on an item of a Mini Bundle's sets: the group it is shown under. */

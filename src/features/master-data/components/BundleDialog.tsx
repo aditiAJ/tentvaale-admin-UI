@@ -1,5 +1,6 @@
 "use client";
 
+import { SetColourSelect } from "@/features/master-data/components/SetColourSelect";
 import { useCan } from "@/features/auth";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -111,6 +112,8 @@ const schema = z
           variantId: z.string(),
           quantity: positiveIntegerField("Quantity"),
           swaps: z.array(swapSchema),
+          // A repaint product's colour in this set; "" for a product sold in one colour.
+          colourId: z.string(),
           // Which of the form's sections the line sits in; "" for none.
           sectionKey: z.string(),
         }),
@@ -235,6 +238,7 @@ export function BundleDialog({
         productId: component.productId,
         variantId: component.variantId ?? "",
         quantity: String(component.quantity),
+        colourId: component.colourId ?? "",
         swaps: (component.swapOptions ?? []).map((swap) => ({
           productId: swap.productId,
           variantId: swap.variantId ?? "",
@@ -382,7 +386,7 @@ export function BundleDialog({
   const targetName = target ? target.name || "Unnamed section" : sections.length ? "Other items" : "the bundle";
 
   const addLine = (productId: string, variantId: string) => {
-    append({ sectionKey: targetKey, productId, variantId, quantity: "1", swaps: [] }, { shouldFocus: false });
+    append({ sectionKey: targetKey, productId, variantId, quantity: "1", colourId: "", swaps: [] }, { shouldFocus: false });
     unfold(targetKey);
     // The new card is at the end of the row, which may be out of sight.
     requestAnimationFrame(() => {
@@ -416,6 +420,7 @@ export function BundleDialog({
           productId: component.productId,
           variantId: component.variantId || undefined,
           quantity: component.quantity,
+          colourId: component.colourId || undefined,
           swapOptions: component.swaps.map((swap) => ({
             productId: swap.productId,
             variantId: swap.variantId || undefined,
@@ -972,6 +977,13 @@ export function BundleDialog({
                                   {unitLabel(byId.get(field.productId)?.rateType)}
                                 </p>
                                 {rowError ? <p className="text-xs text-destructive">{rowError}</p> : null}
+                                <SetColourSelect
+                                  productId={field.productId}
+                                  value={line?.colourId ?? ""}
+                                  label={label}
+                                  disabled={mutation.isPending}
+                                  onChange={(colourId) => setValue(`components.${index}.colourId`, colourId, { shouldDirty: true })}
+                                />
                                 <SwapEditor
                                   index={index}
                                   control={control}

@@ -14,6 +14,7 @@ import {
   recordStockMovement,
 } from "@/features/inventory/api";
 import { ReturnGoodsFields } from "@/features/inventory/components/ReturnGoodsFields";
+import { listRepaintJobs, repaintKeys } from "@/features/inventory/api/repaints";
 import {
   CreditWarning,
   EMPTY_PAINT,
@@ -21,6 +22,7 @@ import {
   paintAnswer,
   previewRepaintCredit,
   usePaintOptions,
+  planFill,
   type PaintAnswerRequest,
   type PaintValue,
 } from "@/features/orders/challans/paint";
@@ -427,6 +429,8 @@ function MovementFields({
 
   const options = usePaintOptions(order.id, orderColours.size > 0);
   const optionOf = (productId: string) => options.data?.find((o) => String(o.productId) === productId);
+  // The painting done ahead for the order's colour plans, to fill the colour questions in one click.
+  const planJobs = useQuery({ queryKey: repaintKeys.jobs, queryFn: ({ signal }) => listRepaintJobs(signal), enabled: orderColours.size > 0, retry: false });
   const [paint, setPaint] = useState<Record<string, PaintValue>>({});
   const [paintError, setPaintError] = useState<string | null>(null);
   /** A credit shown once, waiting for the same answers to be sent again. */
@@ -708,6 +712,7 @@ function MovementFields({
                 warehouseId={warehouseId ? Number(warehouseId) : null}
                 option={optionOf(line.productId)}
                 value={paint[field.id] ?? EMPTY_PAINT}
+                plan={direction === "OUTWARD" ? planFill(order, planJobs.data, order.id, line.productId, Number(line.colourId), going) : null}
                 disabled={disabled}
                 onChange={(value) => setPaint((current) => ({ ...current, [field.id]: value }))}
               />

@@ -15,6 +15,8 @@ import { listCategories, listCustomers, listProducts, masterDataKeys } from "@/f
 import { OneTimePhoto } from "@/features/quotations/components/OneTimePhoto";
 import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
 import { paintMoney, repaintMessage } from "@/features/quotations/paint";
+import { PaintPlanEditor, paintedIn, planEntries, planFromSources } from "@/features/quotations/components/PaintPlanEditor";
+import { useColourStock } from "@/features/quotations/colourStock";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { choosableVariants } from "@/features/master-data/variants";
 import { useCan } from "@/features/auth";
@@ -131,6 +133,9 @@ const schema = z.object({
         remark: z.string().trim().max(300, "Maximum 300 characters"),
         // The colour of a paintable product; "" for none. Required by the check on submit.
         colourId: z.string(),
+        // The colour plan: whether the line has one, and the units typed per colour to paint over.
+        planOn: z.boolean(),
+        plan: z.record(z.string(), z.string()),
       }).superRefine((line, context) => {
         if (line.oneTime) {
           if (!line.oneTimeName) context.addIssue({ code: "custom", path: ["oneTimeName"], message: "Give the product a name" });
@@ -185,6 +190,8 @@ const emptyLine = () => ({
   oneTimeRateType: "Qty" as const,
   remark: "",
   colourId: "",
+  planOn: false,
+  plan: {} as Record<string, string>,
   functionKey: "",
   section: "",
 });
@@ -325,6 +332,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             oneTimeRateType: line.rateType ?? "Qty",
             remark: line.remark ?? "",
             colourId: line.paint ? String(line.paint.colourId) : "",
+            planOn: line.paint?.sources != null,
+            plan: planFromSources(line.paint?.sources),
             functionKey: functionKeyOf(line),
             section: line.bundleSection ?? "",
           })),
@@ -517,8 +526,15 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   const repaintCharge = (line: FormInput["lines"][number] | undefined) => {
     const rate = paintFor(line)?.rate ?? null;
     const count = Number(line?.quantity);
-    return rate !== null && Number.isInteger(count) && count > 0 ? Math.round(rate * count * 100) / 100 : 0;
+    if (rate === null || !Number.isInteger(count) || count < 1) return 0;
+    // With a plan only the units painted over are charged; without one, every unit.
+    const units = line?.planOn ? paintedIn(line.plan ?? {}, line.colourId) : count;
+    return Math.round(rate * units * 100) / 100;
   };
+
+  /** What a line sends as its plan: the plan when it has one; nothing otherwise, which keeps a saved line's. */
+  const planOf = (line: { planOn: boolean; plan: Record<string, string>; colourId: string; oneTime: boolean }) =>
+    !line.oneTime && line.colourId && line.planOn ? planEntries(line.plan ?? {}, line.colourId) : undefined;
 
   /** A side typed: both sides known gives the area, which goes into the line. */
   const changeSide = (
@@ -606,6 +622,29 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       key: `${field.id}:${position}`,
     }));
   });
+  // Free units per colour on each paintable line's days, for its colour plan (repaint refinement).
+  const colourStock = useColourStock({
+    eventDate: watchedEventDate || undefined,
+    excludeQuotationId: existing?.id,
+    lines: fields.flatMap((field, index) => {
+      const line = watchedLines[index];
+      const count = Number(line?.quantity);
+      const days = Number(line?.rentalDays);
+      if (!line?.colourId || line.oneTime || !line.productId || !Number.isInteger(count) || count < 1 || !Number.isInteger(days) || days < 1) return [];
+      if (finishOf(line.productId)?.finishMode !== "PAINTABLE") return [];
+      const functionDate = functions.find((fn) => fn.key === line.functionKey)?.date || undefined;
+      return [{
+        key: field.id,
+        productId: line.productId,
+        colourId: line.colourId,
+        quantity: count,
+        rentalDays: days,
+        functionDate,
+        plan: line.planOn ? planEntries(line.plan ?? {}, line.colourId) : undefined,
+      }];
+    }),
+  });
+
   const stock = useDateStock({
     eventDate: watchedEventDate || undefined,
     excludeQuotationId: existing?.id,
@@ -835,6 +874,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             imageUrl: line.oneTime ? line.imageUrl : undefined,
             remark: line.remark,
             colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
+            paintPlan: planOf(line),
             bundleSection: line.section,
           })),
         });
@@ -868,6 +908,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           imageUrl: oneTime && imageUrl ? imageUrl : undefined,
           remark,
           colourId: !oneTime && colourId ? Number(colourId) : undefined,
+          paintPlan: planOf(values.lines[index]),
           bundleSection: section || undefined,
         })),
       });
@@ -946,6 +987,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
     setValue(`lines.${index}.lineId`, "");
     setValue(`lines.${index}.variantId`, "");
     setValue(`lines.${index}.colourId`, "");
+    setValue(`lines.${index}.planOn`, false);
+    setValue(`lines.${index}.plan`, {});
     setValue(`lines.${index}.unitRatePerDay`, String(quotedFor(product)), { shouldValidate: true });
     setValue(`lines.${index}.rateOverride`, false);
     // On to the line's quantity, the next thing to fill, once the dialog has gone.
@@ -1407,6 +1450,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                                 onSelect: (typed) => {
                                   setValue(`lines.${index}.oneTime`, true);
                                   setValue(`lines.${index}.colourId`, "");
+                                  setValue(`lines.${index}.planOn`, false);
+                                  setValue(`lines.${index}.plan`, {});
                                   setValue(`lines.${index}.oneTimeName`, typed);
                                   setValue(`lines.${index}.category`, "");
                                   setValue(`lines.${index}.imageUrl`, "");
@@ -1438,6 +1483,8 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                               setValue(`lines.${index}.lineId`, "");
                               setValue(`lines.${index}.variantId`, "");
                               setValue(`lines.${index}.colourId`, "");
+                              setValue(`lines.${index}.planOn`, false);
+                              setValue(`lines.${index}.plan`, {});
                               setValue(
                                 `lines.${index}.unitRatePerDay`,
                                 productsById.get(productId)
@@ -1535,6 +1582,22 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           />
                           {rowErrors?.colourId ? <p className="mt-1 text-xs text-destructive">{rowErrors.colourId.message}</p> : null}
                           {paint.rate !== null ? <p className="mt-1 max-w-72 text-xs text-muted-foreground">{repaintMessage(paint.rate)}</p> : null}
+                          {line?.colourId ? (
+                            <PaintPlanEditor
+                              label={`line ${position + 1}`}
+                              colours={paint.colours}
+                              colourId={line.colourId}
+                              quantity={Number(line.quantity) || 0}
+                              rate={paint.rate}
+                              on={line.planOn}
+                              locked={Boolean(heldPaint(line)?.sources != null && heldPaint(line)?.colourId === Number(line.colourId))}
+                              plan={line.plan ?? {}}
+                              stock={colourStock.get(field.id)}
+                              disabled={mutation.isPending}
+                              onToggle={(on) => setValue(`lines.${index}.planOn`, on, { shouldDirty: true })}
+                              onChange={(plan) => setValue(`lines.${index}.plan`, plan, { shouldDirty: true })}
+                            />
+                          ) : null}
                         </>
                       ) : null}
                       <Input

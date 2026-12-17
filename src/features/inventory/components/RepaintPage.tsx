@@ -8,6 +8,7 @@ import { createRepaint, listPaintableStock, listRepaints, repaintKeys } from "@/
 import { transferKeys } from "@/features/inventory/api/transfers";
 import { useCan } from "@/features/auth";
 import { PageHeader } from "@/components/page-header";
+import { ColourStockTab, RepaintJobsTab, RepaintProductsTab } from "@/features/inventory/components/RepaintTabs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,8 +21,47 @@ import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/t
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const blank = { productId: "", warehouseId: "", from: "", to: "", quantity: "", cost: "", notes: "" };
 
-/** Record that some units of a paintable product are now another colour, and see every repaint so far. */
+type Tab = "products" | "stock" | "jobs" | "work";
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: "products", label: "Repaint products" },
+  { key: "stock", label: "Colour stock" },
+  { key: "jobs", label: "Repaint jobs" },
+  { key: "work", label: "Repaint & history" },
+];
+
+/**
+ * The Repaint area (repaint refinement): the products that use repaint and their colour counts, the painting live
+ * orders' colour plans need, and recording repaints with their history.
+ */
 export function RepaintPage() {
+  const [tab, setTab] = useState<Tab>("products");
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Repaint" description="Products sold in a choice of colours: their colour stock, the painting orders need, and every repaint." />
+      <div role="tablist" aria-label="Repaint" className="flex flex-wrap gap-1 border-b border-border">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              tab === t.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "products" ? <RepaintProductsTab /> : tab === "stock" ? <ColourStockTab /> : tab === "jobs" ? <RepaintJobsTab /> : <RepaintWork />}
+    </div>
+  );
+}
+
+/** Record that some units of a paintable product are now another colour, and see every repaint so far. */
+function RepaintWork() {
   const canRepaint = useCan("WAREHOUSE_STOCK");
   const queryClient = useQueryClient();
   const [form, setForm] = useState(blank);
@@ -75,7 +115,7 @@ export function RepaintPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Repaint" description="Record units painted a different colour. The quantity owned does not change." />
+      <p className="text-sm text-muted-foreground">Record units painted a different colour. The quantity owned does not change.</p>
 
       {stock.isError ? <Alert tone="error" title={stock.error instanceof Error ? stock.error.message : "Could not load"} /> : null}
 
