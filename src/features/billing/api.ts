@@ -103,6 +103,13 @@ export interface OrderBalance {
   schedule: ScheduleLine[];
   /** Goods are released once any payment is recorded: AWAITED until then, NOT_REQUIRED when the company does not hold them back. */
   paymentStage?: "NOT_REQUIRED" | "AWAITED" | "CONFIRMED";
+  /**
+   * Money paid on the order that went onto a credit note when the order was changed to less (ADR-022). It no longer counts
+   * as paid here: balance = total - credit applied - (verified - this).
+   */
+  movedToCredit?: Money;
+  /** The order is paid in full and its one tax invoice has not been written yet. */
+  invoicePending?: boolean;
 }
 
 /** The snapshot printed on a document. Every part is optional: receipts and invoices carry different parts. */
@@ -168,7 +175,7 @@ export interface BillingDocument {
   issuedOn: string;
   total: Money;
   body: DocumentBody;
-  /** A receipt whose payment was voided: it and its number stay, shown as cancelled. */
+  /** A receipt or invoice whose payment was voided: it and its number stay, shown as cancelled. */
   cancelled: boolean;
 }
 

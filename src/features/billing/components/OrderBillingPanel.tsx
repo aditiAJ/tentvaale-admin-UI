@@ -93,19 +93,15 @@ export function OrderBillingPanel({
   if (balance.isPending) return <Skeleton className="h-40" />;
   if (balance.isError) return <Alert tone="error" title="The payments could not be loaded." />;
   const b = balance.data;
-  // The order's one invoice. It is issued by the system the moment the order is paid in full (rental and deposit, verified).
-  const invoiceDoc = documents.data?.find((d) => d.kind === "TAX_INVOICE");
-  const paidInFull =
-    !forQuotation &&
-    Number(b.verifiedPaid.amount) > 0 &&
-    Number(b.balance.amount) <= 0 &&
-    Number(b.depositReceived.amount) >= Number(b.depositRequired.amount);
+  // The order has one tax invoice, written by the system once it is paid in full (GST on the whole order, never on a part payment).
+  const invoices = documents.data?.filter((d) => d.kind === "TAX_INVOICE") ?? [];
+  const receipts = documents.data?.filter((d) => d.kind !== "TAX_INVOICE") ?? [];
 
   return (
     <Card>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle>Payments</CardTitle>
-        {canWriteInvoices && paidInFull && documents.data && !invoiceDoc ? (
+        {canWriteInvoices && !forQuotation && b.invoicePending ? (
           <Button size="sm" variant="outline" onClick={() => invoice.mutate()} disabled={invoice.isPending}>
             Issue invoice now
           </Button>
@@ -119,6 +115,12 @@ export function OrderBillingPanel({
           <Figure label="Waiting to be verified" value={formatMoney(b.pendingVerification)} />
           <Figure label="Balance" value={formatMoney(b.balance)} strong />
         </dl>
+        {!forQuotation && Number(b.movedToCredit?.amount ?? 0) > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {formatMoney(b.movedToCredit!)} of the money received went onto a credit note for the customer when the order was
+            changed to less. It no longer counts as paid on this order.
+          </p>
+        ) : null}
         {!forQuotation && b.paymentStage === "AWAITED" ? (
           <Alert tone="warning" title="Payment awaited">
             This order cannot be dispatched until a payment is recorded against it. The customer sees &quot;Payment awaited&quot;.
@@ -164,7 +166,7 @@ export function OrderBillingPanel({
                     canVerify={canVerify}
                     canVoid={canVoid}
                     voidBlockedReason={
-                      invoiceDoc
+                      invoices.length > 0
                         ? "An invoice has been issued for this order; a payment on it can no longer be voided."
                         : dispatched
                           ? "The order has been dispatched; a payment on it can no longer be voided."
@@ -204,14 +206,27 @@ export function OrderBillingPanel({
         {canSchedule && !forQuotation ? <ScheduleForm orderId={targetId} onDone={refresh} /> : null}
 
         {canReadInvoices && !forQuotation && documents.data ? (
-          <InvoiceBlock invoice={invoiceDoc} paidInFull={paidInFull} />
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">Tax invoice</h3>
+            {invoices.map((d) => (
+              <InvoiceRow key={d.id} invoice={d} />
+            ))}
+            {b.invoicePending ? (
+              <p className="text-sm text-muted-foreground">An invoice is due and has not been written yet. Use &quot;Issue invoice now&quot;.</p>
+            ) : invoices.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                The tax invoice is issued automatically once the rental and the deposit are both paid and verified. A part payment
+                gets a receipt only.
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
-        {canReadInvoices && documents.data && documents.data.filter((d) => d.id !== invoiceDoc?.id).length > 0 ? (
+        {canReadInvoices && receipts.length > 0 ? (
           <div>
             <h3 className="mb-2 text-sm font-medium">Documents</h3>
             <ul className="space-y-1 text-sm">
-              {documents.data.filter((d) => d.id !== invoiceDoc?.id).map((d) => (
+              {receipts.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-3">
                   <span className="flex items-center gap-2">
                     <FileText className="size-4 text-muted-foreground" />
@@ -232,24 +247,16 @@ export function OrderBillingPanel({
   );
 }
 
-/** The order's invoice: its number, date and amount, with the PDF; or why there is none yet. */
-function InvoiceBlock({ invoice, paidInFull }: { invoice: BillingDocument | undefined; paidInFull: boolean }) {
+/** One tax invoice: its number, date and amount, with the PDF. */
+function InvoiceRow({ invoice }: { invoice: BillingDocument }) {
   const [making, setMaking] = useState(false);
-  if (!invoice) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {paidInFull
-          ? "This order is paid in full but has no invoice yet. Use \"Issue invoice now\"."
-          : "The invoice is issued automatically once the rental and the deposit are both paid and verified."}
-      </p>
-    );
-  }
   const body = invoice.body as unknown as InvoiceBody;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/30 p-3 text-sm">
       <div className="space-y-0.5">
         <p className="font-medium">
-          Tax invoice <span className="tabular">{invoice.number}</span> <Badge variant="success">paid in full</Badge>
+          <span className={invoice.cancelled ? "tabular line-through" : "tabular"}>{invoice.number}</span>{" "}
+          {invoice.cancelled ? <Badge variant="destructive">cancelled</Badge> : null}
         </p>
         <p className="text-muted-foreground">
           Issued {invoice.issuedOn} · {formatMoney(invoice.total)}
@@ -267,7 +274,13 @@ function InvoiceBlock({ invoice, paidInFull }: { invoice: BillingDocument | unde
             onClick={async () => {
               setMaking(true);
               try {
-                await downloadInvoicePdf({ number: invoice.number, issuedOn: invoice.issuedOn, orderNumber: invoice.orderNumber ?? "", body });
+                await downloadInvoicePdf({
+                  number: invoice.number,
+                  issuedOn: invoice.issuedOn,
+                  orderNumber: invoice.orderNumber ?? "",
+                  body,
+                  cancelled: invoice.cancelled,
+                });
               } catch {
                 toast.error("The invoice PDF could not be made. Please try again.");
               } finally {
@@ -369,7 +382,10 @@ function PaymentTimeline({ targetId, forQuotation, payments }: { targetId: strin
 /** What can still be recorded for one purpose: what is due less what is already verified or waiting to be (rejected and voided money frees the room). */
 function remainingFor(b: OrderBalance, purpose: PaymentPurpose): number {
   const counted = (p: Payment) => p.purpose === purpose && p.status !== "REJECTED" && p.status !== "VOIDED";
-  const committed = b.payments.filter(counted).reduce((sum, p) => sum + Number(p.amount.amount), 0);
+  // Money moved onto a credit note when the order was changed no longer takes room (ADR-022).
+  const committed =
+    b.payments.filter(counted).reduce((sum, p) => sum + Number(p.amount.amount), 0) -
+    (purpose === "RENTAL" ? Number(b.movedToCredit?.amount ?? 0) : 0);
   const due =
     purpose === "DEPOSIT"
       ? Number(b.depositRequired.amount)

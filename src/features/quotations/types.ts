@@ -270,13 +270,35 @@ export interface UpdateQuotationRequest {
   miniBundles?: MiniBundleSetRequest[];
 }
 
+/**
+ * An order changed on its quotation's form (ADR-022): what a quotation edit sends, without the customer, event date and
+ * deposit, which stay the order's, and with why the order is changing.
+ */
+export type ReviseOrderRequest = Omit<UpdateQuotationRequest, "customerId" | "eventDate" | "securityDeposit"> & {
+  reason: string;
+};
+
+/** What an order change did: its quotation's number, and what went onto a credit note for the customer (0 when nothing). */
+export interface OrderRevisionResult {
+  quotationNumber: string;
+  credited: Money;
+}
+
 /** A quotation's own discount (not the per-bundle ones): a flat amount in INR, or a percentage, never both. */
 export type DiscountType = "FLAT" | "PERCENT";
 
-/** One version sent to the customer (QuotationVersionView on the backend). */
+/**
+ * One version of the quotation (QuotationVersionView on the backend): as sent to the customer, or as revised with its order
+ * (kind ORDER_REVISION, where `sentAt` is when the order was changed).
+ */
 export interface QuotationVersionView {
   versionNo: number;
   sentAt: string;
+  kind?: "SENT" | "ORDER_REVISION";
+  /** For an order revision: why, who, and the order's status then. */
+  reason?: string | null;
+  revisedBy?: string | null;
+  orderStage?: string | null;
   validUntil?: string | null;
   subtotalAmount: Money;
   deliveryCharge: Money;

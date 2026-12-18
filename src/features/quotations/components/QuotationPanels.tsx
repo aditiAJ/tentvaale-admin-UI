@@ -11,7 +11,10 @@ import { formatMoney } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-/** Every version sent to the customer, newest first. Real backend only: demo data keeps none. */
+/**
+ * Every version, newest first: each one sent to the customer, and each revision made when its order was changed (ADR-022),
+ * with who changed it and why. Real backend only: demo data keeps none.
+ */
 export function QuotationVersions({ quotationId }: { quotationId: string }) {
   const { data } = useQuery({
     queryKey: [...quotationKeys.byId(quotationId), "versions"],
@@ -31,11 +34,22 @@ export function QuotationVersions({ quotationId }: { quotationId: string }) {
             <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
               <span className="font-medium">
                 Version {version.versionNo}
-                <span className="ml-2 font-normal text-muted-foreground">sent {formatDateTime(version.sentAt)}</span>
+                {version.kind === "ORDER_REVISION" ? (
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    order changed {formatDateTime(version.sentAt)}
+                    {version.revisedBy ? ` by ${version.revisedBy}` : ""}
+                    {version.orderStage ? ` (order ${version.orderStage.toLowerCase()})` : ""}
+                  </span>
+                ) : (
+                  <span className="ml-2 font-normal text-muted-foreground">sent {formatDateTime(version.sentAt)}</span>
+                )}
               </span>
               <span className="tabular font-medium">{formatMoney(version.totalAmount)}</span>
             </summary>
             <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+              {version.kind === "ORDER_REVISION" && version.reason ? (
+                <p className="pb-1 text-foreground">Why: {version.reason}</p>
+              ) : null}
               {version.lines.map((line, index) => (
                 <Fragment key={index}>
                 {line.miniBundle && version.lines[index - 1]?.bundleGroupId !== line.bundleGroupId ? (

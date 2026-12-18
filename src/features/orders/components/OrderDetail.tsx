@@ -122,6 +122,8 @@ function OrderWorkspace({ order }: { order: OrderView }) {
   const canProgress = useCan("ORDER_PROGRESS");
   const canCancel = useCan("ORDER_CANCEL");
   const canChangeOrder = useCan("ORDER_EDIT");
+  // Items, rates and charges, on the quotation's form (ADR-022), at every stage but cancelled; the server limits what each stage lets change.
+  const canReviseOrder = useCan("ORDER_REVISE") && order.status !== "CANCELLED" && Boolean(order.quotationId);
   const canReadStock = useCan("STOCK_VIEW");
   const canWriteStock = useCan("STOCK_MOVE");
   const canReadDeposit = useCan("DEPOSIT_VIEW");
@@ -174,7 +176,8 @@ function OrderWorkspace({ order }: { order: OrderView }) {
   // The order page shows either the order, or its dispatch lists and vehicles.
   const [view, setView] = useState<"order" | "dispatch">("order");
   const truckCount = liveChallans(challanBoard.data).length;
-  const showTrucks = challanBoard.isSuccess && (order.status === "CONFIRMED" || order.status === "DISPATCHED" || truckCount > 0);
+  const showTrucks =
+    challanBoard.isSuccess && (order.status === "CONFIRMED" || order.status === "DISPATCHED" || order.status === "INSTALLATION" || truckCount > 0);
   const startMove = (direction: MovementDirection) => {
     if (
       direction === "OUTWARD" &&
@@ -234,6 +237,12 @@ function OrderWorkspace({ order }: { order: OrderView }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {canReviseOrder ? (
+              <Link href={`/orders/edit?id=${order.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Pencil />
+                Edit order
+              </Link>
+            ) : null}
             {order.status !== "CANCELLED" ? (
               <>
                 <Link href={`/orders/dispatch?id=${order.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -537,12 +546,25 @@ function NextStep({
     case "INSTALLATION":
       icon = <Wrench />;
       heading = "Being installed";
-      detail = fulfilment ? `${fulfilment.stillOut} out at the venue` : null;
+      detail = fulfilment
+        ? [`${fulfilment.stillOut} out at the venue`, fulfilment.leftToDispatch > 0 ? `${fulfilment.leftToDispatch} still to dispatch` : null]
+            .filter(Boolean)
+            .join(" · ")
+        : null;
       actions = can.writeStock ? (
-        <Button size="sm" onClick={() => onMove("INWARD")}>
-          <ArrowDownLeft />
-          Record return
-        </Button>
+        <>
+          <Button size="sm" onClick={() => onMove("INWARD")}>
+            <ArrowDownLeft />
+            Record return
+          </Button>
+          {/* Items added to the order during installation can still be sent (ADR-022). */}
+          {(fulfilment?.leftToDispatch ?? 0) > 0 ? (
+            <Button size="sm" variant="outline" onClick={() => onMove("OUTWARD")}>
+              <ArrowUpRight />
+              Dispatch the rest
+            </Button>
+          ) : null}
+        </>
       ) : null;
       break;
     case "DISPATCHED":

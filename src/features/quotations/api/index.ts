@@ -11,6 +11,8 @@ import {
 import * as backend from "@/features/quotations/api/backend";
 import type {
   CreateQuotationRequest,
+  OrderRevisionResult,
+  ReviseOrderRequest,
   QuotationPlan,
   QuotationVersionView,
   QuotationView,
@@ -69,6 +71,17 @@ export function listQuotations(signal?: AbortSignal): Promise<QuotationView[]> {
 }
 
 /** DRAFT to SENT. */
+/**
+ * Changes a confirmed order on its quotation's form (ADR-022). Lines kept keep their confirmed rate, new lines are priced
+ * today; the customer, date, deposit and GST rate stay. Money paid beyond the new total goes onto a credit note. 422 with a
+ * sentence when the order is past confirmed, stock is already on a truck for a line being cut, or a payment is not yet
+ * invoiced or verified; 403 without ORDER_REVISE.
+ */
+export function reviseOrder(orderId: string, request: ReviseOrderRequest): Promise<OrderRevisionResult> {
+  if (IS_MOCK) return Promise.reject(new ApiError(NEEDS_BACKEND, 422));
+  return backend.reviseOrder(orderId, request);
+}
+
 export function sendQuotation(quotationId: string): Promise<QuotationView> {
   if (IS_MOCK) return Promise.reject(new ApiError(NEEDS_BACKEND, 422));
   return backend.sendQuotation(quotationId);

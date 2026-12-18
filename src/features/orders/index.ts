@@ -7,6 +7,7 @@ export {
   orderKeys,
 } from "./api";
 export { OrdersPage } from "./components/OrdersPage";
+export { EditOrderPage } from "./components/EditOrderPage";
 export { ConvertToOrderDialog } from "./components/ConvertToOrderDialog";
 export type {
   CreateOrderFromQuotationRequest,

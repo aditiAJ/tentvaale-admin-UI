@@ -13,6 +13,8 @@ import type {
   QuotationStatus,
   QuotationPlan,
   QuotationView,
+  OrderRevisionResult,
+  ReviseOrderRequest,
   UpdateQuotationRequest,
 } from "@/features/quotations/types";
 
@@ -320,6 +322,39 @@ export async function updateQuotation(
     },
   });
   return fromWire(updated);
+}
+
+/**
+ * Changes a confirmed order on its quotation's form (ADR-022): the order and its quotation change together, money paid
+ * beyond the new total goes onto a credit note. Needs ORDER_REVISE.
+ */
+export async function reviseOrder(orderId: string, request: ReviseOrderRequest): Promise<OrderRevisionResult> {
+  const result = await apiFetch<OrderRevisionResult>(`/admin/ordering/orders/${id(orderId)}/revision`, {
+    method: "PUT",
+    body: {
+      reason: request.reason,
+      deliveryCharge: request.deliveryCharge || undefined,
+      transportationCharge: request.transportationCharge || undefined,
+      installationCharge: request.installationCharge || undefined,
+      ...discountBody(request),
+      lines: request.lines.map((line) => ({
+        id: line.lineId,
+        ...productBody(line),
+        variantId: line.variantId ? Number(line.variantId) : undefined,
+        quantity: line.quantity,
+        rentalDays: line.rentalDays,
+        unitRatePerDay: line.unitRatePerDay,
+        remark: line.remark,
+        colourId: line.colourId,
+        lengthFt: line.lengthFt,
+        widthFt: line.widthFt,
+        bundleSection: line.bundleSection,
+        ...functionBody(line),
+      })),
+      miniBundles: setsBody(request.miniBundles),
+    },
+  });
+  return { quotationNumber: result.quotationNumber, credited: result.credited };
 }
 
 /** DRAFT to SENT. The customer is emailed (once notification delivery exists). */

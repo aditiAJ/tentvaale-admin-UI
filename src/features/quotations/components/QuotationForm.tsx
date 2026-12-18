@@ -9,7 +9,7 @@ import { z } from "zod";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListPlus, Loader2, Package, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { changeQuotationEventDate, createQuotation, quotationKeys, updateQuotation } from "@/features/quotations/api";
+import { changeQuotationEventDate, createQuotation, quotationKeys, reviseOrder, updateQuotation } from "@/features/quotations/api";
 import type { QuotationView } from "@/features/quotations/types";
 import { listCustomers, listProducts, masterDataKeys } from "@/features/master-data/api";
 import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
@@ -38,7 +38,7 @@ import { BackButton } from "@/components/back-button";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/input";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { SearchSelect, type SearchSelectOption } from "@/components/ui/search-select";
 import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
@@ -134,6 +134,8 @@ const schema = z.object({
         }
       }),
     ),
+  // Why an order is being changed (order edit only; required there).
+  reason: z.string().trim().max(500, "Maximum 500 characters"),
   // Sets of a Mini Bundle being added; the server turns each into its lines.
   newSets: z.array(
     z.object({
@@ -220,6 +222,21 @@ const discountRequest = (values: { discountType: "FLAT" | "PERCENT"; discountAmo
     : { discountType: "FLAT" as const, discountAmount: values.discountAmount };
 
 
+/** What an order's stage lets change, in a line; the server checks the same. Nothing to say while it is confirmed. */
+function stageNote(stage: string | undefined): string | null {
+  switch (stage) {
+    case "DISPATCHED":
+    case "INSTALLATION":
+      return "Goods have gone out: an item cannot go below what was sent, on a truck challan or set aside, and a sent item cannot be removed or changed to another product."
+        + (stage === "INSTALLATION" ? " Paintable items cannot be added now." : "");
+    case "RETURNED":
+    case "COMPLETED":
+      return "The goods have come back, so they stay as they are. Rates, days, charges, the discount and one-time lines (for example a damage charge) can change.";
+    default:
+      return null;
+  }
+}
+
 function EstimateRow({ label, amount }: { label: string; amount: number }) {
   return (
     <div className="flex justify-between gap-6">
@@ -230,14 +247,33 @@ function EstimateRow({ label, amount }: { label: string; amount: number }) {
 }
 
 /**
- * Raises a quotation, or edits one that has not been converted.
+ * The order a converted quotation belongs to, when the form changes the order (ADR-022). The money figures are those of
+ * the order's payments, for the warnings shown before saving; absent when the user may not see payments.
+ */
+export interface OrderRevisionContext {
+  orderId: string;
+  orderNumber: string;
+  /** The order's status: what it lets change is told in a line on the form. */
+  stage?: string;
+  /** Verified rental money the order holds (less what already went onto a credit note). */
+  held?: number;
+  /** Credit notes applied to the order. */
+  creditApplied?: number;
+  /** What the agreed instalments add up to. */
+  scheduleTotal?: number;
+}
+
+/**
+ * Raises a quotation, or edits one that has not been converted. With `revision`, changes a confirmed order through its
+ * quotation instead: the customer, event date and deposit are fixed, a reason is required, and the order and quotation
+ * change together.
  *
  * The line totals shown are an estimate: the server stores the final result,
  * using catalogue/trade pricing unless staff explicitly override a line rate.
  * Existing lines keep their saved rate unless staff changes it. Choosing a
  * different product for an existing line makes it a new line, priced afresh.
  */
-export function QuotationForm({ existing }: { existing?: QuotationView }) {
+export function QuotationForm({ existing, revision }: { existing?: QuotationView; revision?: OrderRevisionContext }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
@@ -321,6 +357,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           })),
           functions: functionsOf(existing.lines),
           newSets: [],
+          reason: "",
         }
       : {
           customerName: "",
@@ -336,6 +373,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           lines: [emptyLine()],
           functions: [],
           newSets: [],
+          reason: "",
         },
   });
 
@@ -573,7 +611,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
   // Repaint charges are never discounted and carry no GST: they are added beside the tax.
   const repaintEstimate = watchedLines.reduce((running, line) => running + repaintCharge(line), 0);
   const taxable = Math.max(itemsEstimate - bundleDiscounts - discountEstimate, 0);
-  const gst = gstOn(taxable, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
+  // An order keeps the GST rate and split it was confirmed with; anything else is quoted at the company's rate today.
+  const orderTax = revision ? existing?.tax : undefined;
+  const gstRate = orderTax?.rate != null ? orderTax.rate : company.data?.gstRate;
+  const gst =
+    orderTax?.rate != null
+      ? gstOn(taxable, orderTax.rate, "same", orderTax.intraState ? "same" : "other")
+      : gstOn(taxable, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
   const calculatedPaise = Math.round((taxable + (gst?.total ?? 0) + repaintEstimate + watchedDelivery + watchedTransportation + watchedInstallation) * 100);
   const estimate = Math.round(calculatedPaise / 100);
   const roundOffEstimate = (estimate * 100 - calculatedPaise) / 100;
@@ -769,6 +813,54 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       };
     });
 
+  /** The lines an edit sends, in the order shown: by function, then those on none. */
+  const editedLines = (values: FormOutput, list: FunctionValues[]) =>
+    byFunction(values.lines, list).map((index) => [values.lines[index], index] as const).map(([line, index]) => ({
+      ...sidesFor(line, index),
+      ...functionFields(line.functionKey, list),
+      lineId: line.lineId || undefined,
+      productId: line.oneTime ? "" : line.productId,
+      variantId: line.oneTime ? undefined : line.variantId || undefined,
+      quantity: line.quantity,
+      rentalDays: line.rentalDays,
+      // A one-time line has no catalogue rate, so its rate and name always go.
+      unitRatePerDay: line.oneTime || line.rateOverride ? line.unitRatePerDay : undefined,
+      oneTimeName: line.oneTime ? line.oneTimeName : undefined,
+      oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
+      remark: line.remark,
+      colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
+      bundleSection: line.section,
+    }));
+
+  const revisionSave = useMutation({
+    mutationFn: (values: FormOutput) =>
+      reviseOrder(revision?.orderId ?? "", {
+        reason: values.reason,
+        miniBundles: setsToSend(values, values.functions),
+        deliveryCharge: values.deliveryCharge,
+        transportationCharge: values.transportationCharge,
+        installationCharge: values.installationCharge,
+        ...discountRequest(values),
+        lines: editedLines(values, values.functions),
+      }),
+    onSuccess: (result) => {
+      // The order, its payments and its quotation all changed together.
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      queryClient.invalidateQueries({ queryKey: ["quotations"] });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      const credited = Number(result.credited.amount);
+      toast.success(`${revision?.orderNumber ?? "The order"} changed`, {
+        description:
+          credited > 0
+            ? `${formatMoney(result.credited)} paid beyond the new total went onto a credit note for the customer.`
+            : `Quotation ${result.quotationNumber} was revised with it.`,
+      });
+      router.push(`/orders?id=${revision?.orderId ?? ""}`);
+    },
+    onError: (error) => setFormError(error instanceof ApiError ? error.message : "Could not save the order."),
+  });
+
   const mutation = useMutation({
     mutationFn: async ({ values, customerId }: { values: FormOutput; customerId: string }) => {
       if (existing) {
@@ -800,22 +892,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           transportationCharge: values.transportationCharge,
           installationCharge: values.installationCharge,
           ...discountRequest(values),
-          lines: byFunction(values.lines, list).map((index) => [values.lines[index], index] as const).map(([line, index]) => ({
-            ...sidesFor(line, index),
-            ...functionFields(line.functionKey, list),
-            lineId: line.lineId || undefined,
-            productId: line.oneTime ? "" : line.productId,
-            variantId: line.oneTime ? undefined : line.variantId || undefined,
-            quantity: line.quantity,
-            rentalDays: line.rentalDays,
-            // A one-time line has no catalogue rate, so its rate and name always go.
-            unitRatePerDay: line.oneTime || line.rateOverride ? line.unitRatePerDay : undefined,
-            oneTimeName: line.oneTime ? line.oneTimeName : undefined,
-            oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
-            remark: line.remark,
-            colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
-            bundleSection: line.section,
-          })),
+          lines: editedLines(values, list),
         });
       }
       const customer = customers.data?.find((candidate) => candidate.id === customerId);
@@ -906,6 +983,15 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
       setError("customerId", { message: "Customers are still loading; try again" });
       return;
     }
+    if (revision) {
+      if (!values.reason) {
+        setError("reason", { message: "Write why the order is being changed" });
+        setFocus("reason");
+        return;
+      }
+      revisionSave.mutate(values);
+      return;
+    }
     if (!selectedCustomer) {
       setError("customerId", { message: "Choose a customer" });
       return;
@@ -931,11 +1017,15 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
 
   /** Leaves at once when nothing has changed; otherwise asks before throwing the changes away. */
   const leaveGuard = (leave: () => void) => (isDirty ? setLeaving(() => leave) : leave());
-  const parentHref = existing ? `/quotations?id=${existing.id}` : "/quotations";
+  const parentHref = revision ? `/orders?id=${revision.orderId}` : existing ? `/quotations?id=${existing.id}` : "/quotations";
+  const saving = mutation.isPending || revisionSave.isPending;
+  // What the order will hold beyond its new total, by this estimate; the server works out the real figure on saving.
+  const beyondTotal =
+    revision?.held != null ? Math.round((revision.held - (estimate - (revision.creditApplied ?? 0))) * 100) / 100 : 0;
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
-      <BackButton fallback={parentHref} guard={mutation.isPending ? () => undefined : leaveGuard} />
+      <BackButton fallback={parentHref} guard={saving ? () => undefined : leaveGuard} />
       {leaving ? (
         <ConfirmDialog
           title="Discard your changes?"
@@ -971,11 +1061,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           )
         : null}
       <PageHeader
-        title={existing ? `Edit ${existing.quotationNumber}` : "New quotation"}
+        title={revision ? `Edit order ${revision.orderNumber}` : existing ? `Edit ${existing.quotationNumber}` : "New quotation"}
         description={
-          existing
-            ? "Saved rates stay in place unless you change them."
-            : "Catalogue pricing applies unless you change a line's rate."
+          revision
+            ? `Lines you keep stay at their confirmed rates; new ones are priced at today's rates. Quotation ${existing?.quotationNumber ?? ""} is revised with the order. Nothing is sent to the customer.`
+            : existing
+              ? "Saved rates stay in place unless you change them."
+              : "Catalogue pricing applies unless you change a line's rate."
         }
         actions={
           <>
@@ -983,19 +1075,46 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               type="button"
               variant="outline"
               onClick={() => leaveGuard(() => router.push(parentHref))}
-              disabled={mutation.isPending}
+              disabled={saving}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? <Loader2 className="animate-spin" /> : null}
-              {existing ? "Save changes" : "Create quotation"}
+            <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" /> : null}
+              {revision ? "Save changes to the order" : existing ? "Save changes" : "Create quotation"}
             </Button>
           </>
         }
       />
 
       {formError ? <Alert tone="error" title={formError} /> : null}
+
+      {revision && stageNote(revision.stage) ? <Alert tone="info" title={stageNote(revision.stage) as string} /> : null}
+
+      {revision ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Why is the order changing?</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Field label="Reason" required error={errors.reason?.message} hint="Kept with the revision of the quotation. The customer does not see it.">
+              {(props) => (
+                <Textarea {...props} {...register("reason")} rows={2} maxLength={500} disabled={saving} />
+              )}
+            </Field>
+            {beyondTotal > 0 ? (
+              <Alert tone="warning" title={`About ${formatMoney({ amount: beyondTotal, currency: "INR" })} more has been paid than the new total.`}>
+                When you save, it goes onto a credit note for the customer and no longer counts as paid on this order.
+              </Alert>
+            ) : null}
+            {revision.scheduleTotal != null && revision.scheduleTotal > estimate ? (
+              <Alert tone="warning" title={`The agreed instalments add up to ${formatMoney({ amount: revision.scheduleTotal, currency: "INR" })}, more than the new total.`}>
+                They are not changed with the order. Change them in the order&apos;s Payments after saving.
+              </Alert>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {loadError ? (
         <Alert
@@ -1028,7 +1147,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 value={watchedCustomerId}
                 options={customerOptions}
                 placeholder={customers.isPending ? "Loading customers…" : "Search a customer by name, email or phone"}
-                disabled={mutation.isPending || customers.isPending}
+                disabled={saving || customers.isPending || Boolean(revision)}
                 aria-invalid={Boolean(errors.customerId)}
                 onChange={(id) => {
                   setValue("customerId", id, { shouldValidate: true, shouldDirty: true });
@@ -1041,7 +1160,13 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
 
           <Field
             label="Event date"
-            hint={existing ? "Moving it also moves the functions' days and the customer's plan." : undefined}
+            hint={
+              revision
+                ? "Change the date from the order page."
+                : existing
+                  ? "Moving it also moves the functions' days and the customer's plan."
+                  : undefined
+            }
             error={errors.eventDate?.message}
           >
             {(props) => (
@@ -1049,7 +1174,10 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 {...props}
                 {...register("eventDate")}
                 type="date"
-                disabled={mutation.isPending}
+                disabled={saving}
+                // Read-only rather than disabled, so the value still goes through the form.
+                readOnly={Boolean(revision)}
+                className={revision ? "cursor-not-allowed bg-muted" : undefined}
               />
             )}
           </Field>
@@ -1065,7 +1193,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                   {...props}
                   {...register("validUntil")}
                   type="date"
-                  disabled={mutation.isPending}
+                  disabled={saving}
                 />
               )}
             </Field>
@@ -1092,7 +1220,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
           new Map<string, number>(),
         )}
         errors={functions.map((_, index) => errors.functions?.[index]?.name?.message ?? errors.functions?.[index]?.venue?.message ?? errors.functions?.[index]?.date?.message)}
-        disabled={mutation.isPending}
+        disabled={saving}
         onAdd={addFunction}
         onChange={(index, patch) => setFunctions(getValues("functions").map((fn, position) => (position === index ? { ...fn, ...patch } : fn)))}
         onRemove={removeFunction}
@@ -1116,7 +1244,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 setPickingFor("");
                 setPicking(true);
               }}
-              disabled={mutation.isPending || products.isPending}
+              disabled={saving || products.isPending}
             >
               <ListPlus />
               Choose products
@@ -1127,7 +1255,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               size="sm"
               onClick={() => setPickingSet((open) => !open)}
               aria-expanded={pickingSet}
-              disabled={mutation.isPending}
+              disabled={saving}
             >
               <Package />
               Add Mini Bundle
@@ -1137,7 +1265,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
               variant="outline"
               size="sm"
               onClick={() => append(emptyLine())}
-              disabled={mutation.isPending}
+              disabled={saving}
             >
               <Plus />
               Add line
@@ -1277,7 +1405,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                       sets={Math.max(1, Math.round(Number(line?.quantity) / setLine.miniBundle.quantityPerSet))}
                       days={wholeNumber(String(line?.rentalDays)) ?? 1}
                       columns={8}
-                      disabled={mutation.isPending}
+                      disabled={saving}
                       removable={fields.length > members.length || newSets.fields.length > 0}
                       onSets={(sets) =>
                         membersOf(groupId).forEach((position) => {
@@ -1313,7 +1441,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             placeholder="One-time product name"
                             aria-label={`One-time product name for line ${index + 1}`}
                             aria-invalid={Boolean(rowErrors?.oneTimeName)}
-                            disabled={mutation.isPending}
+                            disabled={saving}
                             maxLength={200}
                           />
                           {rowErrors?.oneTimeName ? (
@@ -1323,7 +1451,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             <Select
                               {...register(`lines.${index}.oneTimeRateType`)}
                               aria-label={`How one-time product ${index + 1} is charged`}
-                              disabled={mutation.isPending}
+                              disabled={saving}
                               className="h-8 w-auto text-xs"
                             >
                               {RATE_TYPES.map((type) => (
@@ -1334,7 +1462,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             </Select>
                             <button
                               type="button"
-                              disabled={mutation.isPending}
+                              disabled={saving}
                               onClick={() => {
                                 setValue(`lines.${index}.oneTime`, false);
                                 setValue(`lines.${index}.oneTimeName`, "");
@@ -1443,7 +1571,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             })}
                             aria-label={`Variant for line ${index + 1}`}
                             aria-invalid={Boolean(rowErrors?.variantId)}
-                            disabled={mutation.isPending}
+                            disabled={saving}
                             className="mt-1.5 min-w-52"
                           >
                             <option value="">Choose a variant</option>
@@ -1476,7 +1604,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                                 onChange={(event) => colourField.onChange(event.target.value)}
                                 aria-label={`Colour for line ${index + 1}`}
                                 aria-invalid={Boolean(rowErrors?.colourId)}
-                                disabled={mutation.isPending}
+                                disabled={saving}
                                 className="mt-1.5 min-w-52"
                               >
                                 <option value="">{paint.required ? "Choose a colour" : "No repaint (as quoted)"}</option>
@@ -1498,7 +1626,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                         aria-label={`Purpose or remark for line ${index + 1}`}
                         aria-invalid={Boolean(rowErrors?.remark)}
                         maxLength={300}
-                        disabled={mutation.isPending}
+                        disabled={saving}
                         className="mt-1.5 h-8 text-xs"
                       />
                       {functions.length > 0 ? (
@@ -1511,7 +1639,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             )
                           }
                           aria-label={`Function for line ${position + 1}`}
-                          disabled={mutation.isPending}
+                          disabled={saving}
                           className="mt-1.5 h-8 text-xs"
                         >
                           <option value="">No function</option>
@@ -1532,7 +1660,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                         aria-label={`Section for line ${position + 1}`}
                         aria-invalid={Boolean(rowErrors?.section)}
                         maxLength={100}
-                        disabled={mutation.isPending}
+                        disabled={saving}
                         className="mt-1.5 h-8 text-xs"
                         onBlur={(event) => {
                           const next = event.currentTarget.value.trim();
@@ -1570,7 +1698,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                               aria-label={`Length in feet for line ${index + 1}`}
                               placeholder="Length"
                               inputMode="decimal"
-                              disabled={mutation.isPending}
+                              disabled={saving}
                               className="tabular min-w-0 text-right"
                             />
                             <span aria-hidden="true" className="text-muted-foreground">×</span>
@@ -1580,7 +1708,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                               aria-label={`Width in feet for line ${index + 1}`}
                               placeholder="Width"
                               inputMode="decimal"
-                              disabled={mutation.isPending}
+                              disabled={saving}
                               className="tabular min-w-0 text-right"
                             />
                           </div>
@@ -1595,7 +1723,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                             aria-label={areaLine ? `Area for line ${index + 1}` : `Quantity for line ${index + 1}`}
                             aria-invalid={Boolean(rowErrors?.quantity)}
                             inputMode="numeric"
-                            disabled={mutation.isPending}
+                            disabled={saving}
                             className={cn("tabular w-full text-right", rateType && "pr-10")}
                           />
                           {rateType ? (
@@ -1623,7 +1751,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                           aria-label={`Rental days for line ${index + 1}`}
                           aria-invalid={Boolean(rowErrors?.rentalDays)}
                           inputMode="numeric"
-                          disabled={mutation.isPending}
+                          disabled={saving}
                           className="tabular ml-auto w-20 text-right"
                         />
                       )}
@@ -1643,7 +1771,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                         aria-invalid={Boolean(rowErrors?.unitRatePerDay)}
                         inputMode="decimal"
                         placeholder="0.00"
-                        disabled={mutation.isPending || !(line?.productId || line?.oneTime)}
+                        disabled={saving || !(line?.productId || line?.oneTime)}
                         className="tabular ml-auto w-28 text-right"
                       />
                       {rowErrors?.unitRatePerDay ? (
@@ -1705,7 +1833,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                     value={values.functionKey ?? ""}
                     onChange={(event) => setValue(`newSets.${index}.functionKey`, event.target.value, { shouldDirty: true })}
                     aria-label={`Function for new set ${index + 1}`}
-                    disabled={mutation.isPending}
+                    disabled={saving}
                     className="h-8 w-auto text-xs"
                   >
                     <option value="">No function</option>
@@ -1720,7 +1848,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                   bundle={miniBundlesById.get(values.miniBundleId)}
                   values={values}
                   rate={setRate}
-                  disabled={mutation.isPending}
+                  disabled={saving}
                   errors={{
                     sets: errors.newSets?.[index]?.sets?.message,
                     rentalDays: errors.newSets?.[index]?.rentalDays?.message,
@@ -1751,7 +1879,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             label="Security deposit"
             required
             error={errors.securityDeposit?.message}
-            hint="INR. 0 if none."
+            hint={revision ? "Stays as confirmed." : "INR. 0 if none."}
             className="min-w-40 flex-1"
           >
             {(props) => (
@@ -1760,8 +1888,9 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 {...register("securityDeposit")}
                 inputMode="decimal"
                 placeholder="5000.00"
-                disabled={mutation.isPending}
-                className="tabular text-right"
+                disabled={saving}
+                readOnly={Boolean(revision)}
+                className={cn("tabular text-right", revision && "cursor-not-allowed bg-muted")}
               />
             )}
           </Field>
@@ -1777,7 +1906,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 {...register("deliveryCharge")}
                 inputMode="decimal"
                 placeholder="0.00"
-                disabled={mutation.isPending}
+                disabled={saving}
                 className="tabular text-right"
               />
             )}
@@ -1794,7 +1923,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 {...register("transportationCharge")}
                 inputMode="decimal"
                 placeholder="0.00"
-                disabled={mutation.isPending}
+                disabled={saving}
                 className="tabular text-right"
               />
             )}
@@ -1811,7 +1940,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                 {...register("installationCharge")}
                 inputMode="decimal"
                 placeholder="0.00"
-                disabled={mutation.isPending}
+                disabled={saving}
                 className="tabular text-right"
               />
             )}
@@ -1833,7 +1962,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                   {...register("discountAmount")}
                   inputMode="decimal"
                   placeholder={watchedDiscountType === "PERCENT" ? "10" : "0.00"}
-                  disabled={mutation.isPending}
+                  disabled={saving}
                   className="tabular text-right"
                 />
                 <input type="hidden" {...register("discountType")} />
@@ -1844,7 +1973,7 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
                       type="button"
                       aria-pressed={watchedDiscountType === type}
                       aria-label={type === "FLAT" ? "Flat amount in rupees" : "Percentage"}
-                      disabled={mutation.isPending}
+                      disabled={saving}
                       onClick={() => setValue("discountType", type, { shouldDirty: true, shouldValidate: true })}
                       className={cn(
                         "w-9 text-sm font-medium transition-colors",
@@ -1865,11 +1994,11 @@ export function QuotationForm({ existing }: { existing?: QuotationView }) {
             {gst ? (
               gst.intraState ? (
                 <>
-                  <EstimateRow label={`CGST (${(company.data?.gstRate ?? 0) / 2}%)`} amount={gst.cgst} />
-                  <EstimateRow label={`SGST (${(company.data?.gstRate ?? 0) / 2}%)`} amount={gst.sgst} />
+                  <EstimateRow label={`CGST (${(gstRate ?? 0) / 2}%)`} amount={gst.cgst} />
+                  <EstimateRow label={`SGST (${(gstRate ?? 0) / 2}%)`} amount={gst.sgst} />
                 </>
               ) : (
-                <EstimateRow label={`IGST (${company.data?.gstRate ?? 0}%)`} amount={gst.igst} />
+                <EstimateRow label={`IGST (${gstRate ?? 0}%)`} amount={gst.igst} />
               )
             ) : (
               <p className="text-muted-foreground">

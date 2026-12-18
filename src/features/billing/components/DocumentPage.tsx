@@ -41,7 +41,12 @@ export function DocumentPage({ documentId }: { documentId: string }) {
     return (
       <div className="mx-auto max-w-4xl space-y-3">
         <BackButton fallback={d.orderId ? `/orders?id=${d.orderId}` : "/quotations"} />
-        <InvoicePdfView source={{ number: d.number, issuedOn: d.issuedOn, orderNumber: d.orderNumber ?? "", body: b as unknown as InvoiceBody }} />
+        {d.cancelled ? (
+          <Alert tone="error" title="This invoice is cancelled. Its payment was voided; the number stays on record." />
+        ) : null}
+        <InvoicePdfView
+          source={{ number: d.number, issuedOn: d.issuedOn, orderNumber: d.orderNumber ?? "", body: b as unknown as InvoiceBody, cancelled: d.cancelled }}
+        />
       </div>
     );
   }
@@ -58,7 +63,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
       <article className="relative space-y-6 overflow-hidden rounded-lg border border-border bg-card p-8 text-sm text-card-foreground print:border-0 print:p-0">
         {d.cancelled ? (
           <>
-            {/* Printed too: a cancelled receipt must never pass for a valid one. */}
+            {/* Printed too: a cancelled document must never pass for a valid one. */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center justify-center text-7xl font-bold uppercase tracking-widest text-destructive/15 -rotate-12 select-none"
@@ -66,7 +71,8 @@ export function DocumentPage({ documentId }: { documentId: string }) {
               Cancelled
             </div>
             <div role="alert" className="rounded-md border border-destructive px-3 py-2 font-medium text-destructive">
-              This receipt is cancelled. The payment it acknowledged was voided and no longer counts. The number stays on record.
+              This {DOCUMENT_LABEL[d.kind].toLowerCase()} is cancelled. The payment behind it was voided and no longer counts. The number stays
+              on record.
             </div>
           </>
         ) : null}

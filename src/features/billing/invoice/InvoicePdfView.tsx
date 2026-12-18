@@ -15,7 +15,7 @@ export function InvoicePdfView({ source }: { source: InvoiceSource }) {
   const [state, setState] = useState<{ status: "making" } | { status: "ready"; blob: Blob; url: string } | { status: "failed" }>({ status: "making" });
   const [attempt, setAttempt] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
-  const key = `${source.number}:${attempt}`;
+  const key = `${source.number}:${source.cancelled ?? false}:${attempt}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +33,7 @@ export function InvoicePdfView({ source }: { source: InvoiceSource }) {
       cancelled = true;
       if (made) URL.revokeObjectURL(made);
     };
-    // The invoice never changes once issued, so it is made again only for another invoice or a retry.
+    // The invoice never changes once issued, so it is made again only for another invoice, its cancellation or a retry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 

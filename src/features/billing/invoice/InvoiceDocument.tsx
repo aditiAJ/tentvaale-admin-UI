@@ -6,7 +6,8 @@
  * used unchanged by the back office and the storefront (the two copies of this file are identical): it knows nothing of either
  * app, only of the plain InvoiceDoc each one fills in.
  *
- * It prints what the invoice snapshot says and calculates nothing.
+ * It prints what the invoice snapshot says and calculates nothing. The one thing it is told from outside the snapshot is that
+ * the invoice has since been cancelled (its payment was voided), which it stamps across the page.
  */
 import { Circle, Document, Font, Image, Line, Page, Path, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 
@@ -96,7 +97,11 @@ export interface InvoiceDoc {
     /** What made the total a whole rupee, already inside grandTotal; null when nothing was rounded. */
     roundOff?: number | null;
     grandTotal: number;
+    /** Set on the invoice of one payment: what the whole order is worth, deposit apart. */
+    orderTotal?: number | null;
   };
+  /** The payment behind this invoice was voided. */
+  cancelled?: boolean;
   amountInWords: string;
   payments: { receiptNumber: string | null; purpose: string; mode: string; paidOn: string; reference: string | null; amount: number }[];
   /** Data URLs, already loaded; null when it could not be fetched. */
@@ -198,6 +203,7 @@ const s = StyleSheet.create({
   footTag: { width: 160, alignItems: "flex-end" },
   footTagText: { fontSize: 6.4, letterSpacing: 1.4, color: C.white, textAlign: "right", lineHeight: 1.5 },
   footPage: { fontSize: 5.8, color: C.goldLight, marginTop: 2 },
+  stamp: { position: "absolute", top: 360, left: 0, right: 0, textAlign: "center", fontSize: 84, fontWeight: 700, letterSpacing: 8, color: "#b3261e", opacity: 0.22, transform: "rotate(-24deg)" },
 });
 
 const money = (n: number) =>
@@ -329,6 +335,9 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
   const state = doc.event.state ?? doc.buyer.state;
   const stateText = state ? `${state}${doc.event.stateCode ? ` (${doc.event.stateCode})` : ""}` : null;
   const place = doc.event.placeOfSupply ?? doc.buyer.state;
+  /** An invoice for one payment of several: the items are the whole order's, the figures this payment's share. */
+  const perPayment = t.orderTotal != null;
+  const isPart = t.orderTotal != null && t.grandTotal < t.orderTotal;
 
   return (
     <Document title={`Tax Invoice ${doc.number}`} author={doc.seller.name} subject={`Order ${doc.orderNumber}`}>
@@ -354,6 +363,7 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
             <View style={s.vRule} />
             <View style={s.titleBox}>
               <Text style={s.title}>TAX INVOICE</Text>
+              {doc.cancelled ? <Text style={[s.tagline, { fontWeight: 700, color: C.goldLight }]}>CANCELLED</Text> : null}
               <View style={{ marginTop: 5 }}>
                 <Flourish width={130} />
               </View>
@@ -472,14 +482,20 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
               <View style={{ flex: 1, marginLeft: 8 }}>
                 <Text style={s.wordsHead}>AMOUNT IN WORDS</Text>
                 <Text style={s.wordsText}>{doc.amountInWords}</Text>
+                {isPart ? (
+                  <Text style={[s.small, { marginTop: 7 }]}>
+                    This invoice is for ₹ {money(t.grandTotal)} received, out of the order total of ₹ {money(t.orderTotal ?? 0)}. The items listed
+                    are the whole order; the charges and GST shown are this payment&apos;s share.
+                  </Text>
+                ) : null}
                 {t.discounts > 0 ? (
                   <Text style={[s.small, { marginTop: 7 }]}>
                     Rental charges are after discounts of ₹ {money(t.discounts)} on the items total of ₹ {money(t.itemsTotal)}.
                   </Text>
                 ) : null}
                 <Text style={[s.small, { marginTop: t.discounts > 0 ? 2 : 7 }]}>
-                  GST is charged on the rental charges only. {t.repaintCharges ? "Repaint charges, transportation" : "Transportation"}, installation and the refundable security deposit are
-                  shown separately and carry no GST.
+                  GST is charged on the rental charges only. {t.repaintCharges ? "Repaint charges, transportation" : "Transportation"}
+                  {t.securityDeposit > 0 ? ", installation and the refundable security deposit are" : " and installation are"} shown separately and carry no GST.
                 </Text>
               </View>
             </View>
@@ -493,13 +509,19 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
               ) : (
                 <SummaryRow label={`IGST @ ${t.taxRate ?? 0}%`} value={money(t.igst)} />
               )}
-              {t.repaintCharges ? <SummaryRow label="Repaint Charges" value={money(t.repaintCharges)} /> : null}
+              {t.repaintCharges ? (
+                // Negative when repaint already invoiced was later waived: this invoice takes it back.
+                <SummaryRow
+                  label={t.repaintCharges < 0 ? "Less: Repaint Waived" : "Repaint Charges"}
+                  value={t.repaintCharges < 0 ? `− ${money(-t.repaintCharges)}` : money(t.repaintCharges)}
+                />
+              ) : null}
               {t.transportationAndHandling > 0 ? <SummaryRow label="Transportation & Handling" value={money(t.transportationAndHandling)} /> : null}
               {t.installationAndDismantling > 0 ? <SummaryRow label="Installation & Dismantling" value={money(t.installationAndDismantling)} /> : null}
               {t.securityDeposit > 0 ? <SummaryRow label="Refundable Security Deposit" value={money(t.securityDeposit)} /> : null}
               {t.roundOff ? <SummaryRow label="Round Off" value={`${t.roundOff > 0 ? "+" : "−"} ${money(Math.abs(t.roundOff))}`} /> : null}
               <View style={s.grand} wrap={false}>
-                <Text style={s.grandLabel}>FINAL INVOICE AMOUNT</Text>
+                <Text style={s.grandLabel}>{isPart ? "THIS INVOICE" : "FINAL INVOICE AMOUNT"}</Text>
                 <Text style={s.grandValue}>₹ {money(t.grandTotal)}</Text>
               </View>
               {t.creditNotesApplied > 0 ? (
@@ -521,7 +543,10 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
                 <KV k="A/C No." v={doc.seller.bankAccount} bold />
                 <KV k="IFSC Code" v={doc.seller.bankIfsc} bold />
                 <KV k="UPI ID" v={doc.seller.upiId} bold />
-                <Text style={[s.small, { marginTop: 4 }]}>Paid in full{doc.paidOn ? ` on ${day(doc.paidOn)}` : ""}</Text>
+                <Text style={[s.small, { marginTop: 4 }]}>
+                  {perPayment ? "Received" : "Paid in full"}
+                  {doc.paidOn ? ` on ${day(doc.paidOn)}` : ""}
+                </Text>
                 {doc.payments.some((p) => p.receiptNumber) ? (
                   // One unbreakable item per receipt, so a number never splits at its hyphens.
                   <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
@@ -560,6 +585,12 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
             </View>
           </View>
         </View>
+
+        {doc.cancelled ? (
+          <Text fixed style={s.stamp}>
+            CANCELLED
+          </Text>
+        ) : null}
 
         <View style={s.footer} fixed>
           <Brand doc={doc} small />

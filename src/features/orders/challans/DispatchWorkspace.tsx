@@ -102,7 +102,7 @@ export function DispatchWorkspace({ order, venue }: { order: OrderView; venue: s
   // Each step starts at the top of the flow, not of the page.
   const toFlow = () => flowTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const dispatchable = order.status === "CONFIRMED" || order.status === "DISPATCHED";
+  const dispatchable = order.status === "CONFIRMED" || order.status === "DISPATCHED" || order.status === "INSTALLATION";
   const data = board.data;
   if (board.isPending) return <Skeleton className="h-96" />;
   if (board.isError || !data) return <Alert tone="error" title="Could not load the dispatch lists and vehicles of this order. Reload the page to try again." />;

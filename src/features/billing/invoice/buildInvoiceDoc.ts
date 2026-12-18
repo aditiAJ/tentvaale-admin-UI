@@ -13,6 +13,8 @@ export interface InvoiceSource {
   issuedOn: string;
   orderNumber: string;
   body: InvoiceBody;
+  /** The payment behind the invoice was voided. */
+  cancelled?: boolean;
 }
 
 /** The invoice snapshot as the PDF reads it (body version 2). */
@@ -76,6 +78,8 @@ export interface InvoiceBody {
     roundOff?: number | null;
     grandTotal: number;
     amountInWords: string;
+    /** On the invoice of one payment only. */
+    orderTotal?: number | null;
   };
   paymentsReceived?: { receiptNumber: string | null; purpose: string; mode: string; paidOn: string; reference: string | null; amount: number }[];
 }
@@ -168,7 +172,9 @@ export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc
       creditNotesApplied: sm.creditNotesApplied ?? 0,
       roundOff: sm.roundOff ?? null,
       grandTotal: sm.grandTotal,
+      orderTotal: sm.orderTotal ?? null,
     },
+    cancelled: source.cancelled ?? false,
     amountInWords: sm.amountInWords,
     payments: b.paymentsReceived ?? [],
     logoMark,
