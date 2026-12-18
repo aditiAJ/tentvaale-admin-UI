@@ -107,10 +107,21 @@ const RATE_FROM_WIRE: Record<"QTY" | "RFT" | "SQFT", RateType> = { QTY: "Qty", R
 const RATE_TO_WIRE: Record<RateType, "QTY" | "RFT" | "SQFT"> = { Qty: "QTY", RFt: "RFT", SqFt: "SQFT" };
 
 /** What a line says about its product: the id of a catalogue product, or the name and rate type of a one-time line. */
-function productBody(line: { productId: string; oneTimeName?: string; oneTimeRateType?: RateType }) {
+function productBody(line: {
+  productId: string;
+  oneTimeName?: string;
+  oneTimeRateType?: RateType;
+  categoryName?: string;
+  imageUrl?: string;
+}) {
   return line.productId
     ? { productId: Number(line.productId) }
-    : { oneTimeName: line.oneTimeName, oneTimeRateType: line.oneTimeRateType ? RATE_TO_WIRE[line.oneTimeRateType] : undefined };
+    : {
+        oneTimeName: line.oneTimeName,
+        oneTimeRateType: line.oneTimeRateType ? RATE_TO_WIRE[line.oneTimeRateType] : undefined,
+        categoryName: line.categoryName,
+        imageUrl: line.imageUrl,
+      };
 }
 
 function lineFromWire(line: WireLine): QuotationLineView {
@@ -275,6 +286,7 @@ export async function createQuotation(request: CreateQuotationRequest): Promise<
         unitRatePerDay: line.unitRatePerDay,
         remark: line.remark,
         colourId: line.colourId,
+        paintPlan: line.paintPlan,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
         bundleSection: line.bundleSection,
@@ -313,6 +325,7 @@ export async function updateQuotation(
         unitRatePerDay: line.unitRatePerDay,
         remark: line.remark,
         colourId: line.colourId,
+        paintPlan: line.paintPlan,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
         bundleSection: line.bundleSection,

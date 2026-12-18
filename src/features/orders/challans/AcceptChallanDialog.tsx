@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getOrder, orderKeys } from "@/features/orders/api";
+import { listRepaintJobs, repaintKeys } from "@/features/inventory/api/repaints";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/services/api-client";
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { QuantityStepper } from "./QuantityStepper";
-import { CreditWarning, EMPTY_PAINT, PaintQuestions, paintAnswer, previewRepaintCredit, usePaintOptions, type PaintAnswerRequest, type PaintValue } from "./paint";
+import { CreditWarning, EMPTY_PAINT, PaintQuestions, paintAnswer, planFill, previewRepaintCredit, usePaintOptions, type PaintAnswerRequest, type PaintValue } from "./paint";
 import type { Money } from "@/lib/money";
 import { NOT_LOADED_LABEL, acceptChallan, type Challan, type NotLoadedReason } from "./api";
 
@@ -47,6 +49,9 @@ export function AcceptChallanDialog({
   const painted = challan.lines.some((line) => line.colourId != null);
   const options = usePaintOptions(orderId, painted);
   const optionOf = (productId: number | null) => options.data?.find((o) => o.productId === productId);
+  // The order's colour plans and the painting done ahead for it, to fill the colour questions in one click.
+  const planOrder = useQuery({ queryKey: orderKeys.byId(orderId), queryFn: ({ signal }) => getOrder(orderId, signal), enabled: painted, retry: false });
+  const planJobs = useQuery({ queryKey: repaintKeys.jobs, queryFn: ({ signal }) => listRepaintJobs(signal), enabled: painted, retry: false });
   const [paint, setPaint] = useState<Record<string, PaintValue>>({});
   /** The credit waiting for a second press; cleared whenever an answer changes. */
   const [credit, setCredit] = useState<Money | null>(null);
@@ -247,6 +252,7 @@ export function AcceptChallanDialog({
                       warehouseId={line.warehouseId}
                       option={optionOf(line.productId)}
                       value={paint[line.id] ?? EMPTY_PAINT}
+                      plan={line.productId == null ? null : planFill(planOrder.data, planJobs.data, orderId, line.productId, line.colourId, loadedOf(line.id, line.quantity))}
                       disabled={accept.isPending}
                       onChange={(value) => {
                         setCredit(null);

@@ -536,6 +536,17 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
     return [...groups.entries()];
   };
 
+  /** A function's lines that sit in a section of the event, by section in the order each first appears. */
+  const bySection = (f: DocFunction) => {
+    const groups = new Map<string, DocLine[]>();
+    for (const l of f.lines) {
+      const name = l.section?.trim();
+      if (name) groups.set(name, [...(groups.get(name) ?? []), l]);
+    }
+    return [...groups.entries()];
+  };
+  const hasSections = functions.some((f) => bySection(f).length > 0);
+
   const detailRow = (l: DocLine) => (
     <View style={[s.tr, s.side]} key={codes.get(l)} wrap={false}>
           <Text style={[s.cellCenter, s.gold, { width: 36, fontSize: 8 }]}>{codes.get(l)}</Text>
@@ -908,6 +919,49 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                 </>
               ));
             })}
+          </View>
+          <Footer s={s} company={co} />
+        </Page>
+      ) : null}
+
+      {/* ---------------- set-up by section: what goes where, with pictures ---------------- */}
+      {hasSections ? (
+        <Page size="A4" style={s.page}>
+          <Header s={s} doc={doc} title="SET-UP BY SECTION" subtitle="WHAT GOES WHERE AT YOUR EVENT" meta={metaEvent} />
+          <View style={s.body}>
+            {functions.map((f, fi) => {
+              const sections = bySection(f);
+              if (sections.length === 0) return null;
+              return (
+                <Fragment key={`set-${f.name}-${fi}`}>
+                  <View style={s.fnHead} wrap={false} minPresenceAhead={220}>
+                    <View style={s.fnBadge}>
+                      <Text style={{ color: c.gold, fontWeight: 700, fontSize: 12 }}>{String(fi + 1).padStart(2, "0")}</Text>
+                    </View>
+                    <View>
+                      <Text style={[s.fnTitle, { fontSize: 15 }]}>{f.name.toUpperCase()}</Text>
+                      <Text style={s.fnLine}>
+                        {[longDate(f.date)?.toUpperCase(), clock(f.startTime) ? `${clock(f.startTime)} ONWARDS` : null].filter(Boolean).join("   |   ")}
+                      </Text>
+                    </View>
+                  </View>
+                  {sections.map(([section, lines]) => (
+                    <Fragment key={section}>
+                      <View style={s.catRule} wrap={false} minPresenceAhead={170}>
+                        <View style={s.catRuleLine} />
+                        <Text style={s.catRuleText}>{section.toUpperCase()}</Text>
+                        <View style={s.catRuleLine} />
+                      </View>
+                      <View style={s.grid}>{lines.map(tile)}</View>
+                    </Fragment>
+                  ))}
+                  <View style={{ height: 14 }} />
+                </Fragment>
+              );
+            })}
+            <Text style={s.note}>
+              NOTE: {functions.some((f) => f.lines.some((l) => !l.section?.trim())) ? "Items without a section are on the selection pages only. " : ""}Images are for reference only.
+            </Text>
           </View>
           <Footer s={s} company={co} />
         </Page>

@@ -164,10 +164,15 @@ export interface CreateQuotationLineRequest extends FunctionFields {
   /** The name of a one-time line (one not in the catalogue), and how it is charged. */
   oneTimeName?: string;
   oneTimeRateType?: RateType;
+  /** A one-time line's category and uploaded picture. */
+  categoryName?: string;
+  imageUrl?: string;
   /** What the line is for (a purpose or remark), up to 300 characters. */
   remark?: string;
   /** The colour of a paintable product. */
   colourId?: number;
+  /** The colour plan of a paintable line; left out keeps a saved line's plan (a new line has none). */
+  paintPlan?: { colourId: number; quantity: number }[];
   /** An area line's sides in feet, both or neither; they must make the quantity. */
   lengthFt?: number;
   widthFt?: number;
@@ -240,9 +245,14 @@ export interface UpdateQuotationLineRequest extends FunctionFields {
   unitRatePerDay?: number;
   oneTimeName?: string;
   oneTimeRateType?: RateType;
+  /** A one-time line's category and picture. Left out, a kept line keeps them; "" removes. */
+  categoryName?: string;
+  imageUrl?: string;
   remark?: string;
   /** Left out, a kept line keeps its colour. */
   colourId?: number;
+  /** The colour plan of a paintable line; left out keeps a saved line's plan (a new line has none). */
+  paintPlan?: { colourId: number; quantity: number }[];
   lengthFt?: number;
   widthFt?: number;
   /** The line's section ("Entry Gate"); left out keeps it, empty takes it out of one. */

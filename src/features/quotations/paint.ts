@@ -7,13 +7,15 @@ export interface LinePaint {
   hex?: string | null;
   rate: number;
   amount: number;
+  /** The colour plan, "colourId:units,..."; "" paints nothing over; null or absent is no plan (every unit charged). */
+  sources?: string | null;
 }
 
 export const paintMoney = (amount: number) => formatMoney({ amount, currency: "INR" });
 
 /** The words a customer is told wherever a repaint charge appears; the same sentence as the storefront's. */
 export function repaintMessage(rate: number): string {
-  return `Repaint charge ${paintMoney(rate).replace(/\.00$/, "")} per unit. Waived if it is already in your chosen colour on the event day.`;
+  return `Repaint charge ${paintMoney(rate).replace(/\.00$/, "")} per unit, only for units painted over from another colour.`;
 }
 
 /** The repaint charges of these lines together. */

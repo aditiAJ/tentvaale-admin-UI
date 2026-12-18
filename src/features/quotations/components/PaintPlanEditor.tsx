@@ -1,0 +1,134 @@
+"use client";
+
+import { AlertTriangle } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { paintMoney } from "@/features/quotations/paint";
+import type { ColourStockResult } from "@/features/quotations/colourStock";
+
+/** Units typed per colour as the form holds them: text, so a half-typed number is not lost. */
+export type PlanValue = Record<string, string>;
+
+const units = (text: string | undefined) => (text && /^\d+$/.test(text.trim()) ? Number(text) : 0);
+
+/** The plan as the server takes it: the colours with at least one unit, never the colour asked for. */
+export function planEntries(plan: PlanValue, colourId: string) {
+  return Object.entries(plan)
+    .filter(([id, text]) => id !== colourId && units(text) > 0)
+    .map(([id, text]) => ({ colourId: Number(id), quantity: units(text) }));
+}
+
+/** Units to paint over under this plan. */
+export const paintedIn = (plan: PlanValue, colourId: string) =>
+  planEntries(plan, colourId).reduce((sum, entry) => sum + entry.quantity, 0);
+
+/** A plan as a saved line keeps it ("colourId:units,..."), for the form. */
+export function planFromSources(sources: string | null | undefined): PlanValue {
+  const plan: PlanValue = {};
+  for (const part of (sources ?? "").split(",")) {
+    const [id, quantity] = part.split(":");
+    if (id && quantity) plan[id.trim()] = quantity.trim();
+  }
+  return plan;
+}
+
+/**
+ * The colour plan of one paintable line (repaint refinement): which units are taken in the colour asked for, and which
+ * are painted over from other colours. The admin decides; the free units shown are advice for the line's days.
+ */
+export function PaintPlanEditor({
+  label,
+  colours,
+  colourId,
+  quantity,
+  rate,
+  on,
+  locked,
+  plan,
+  stock,
+  disabled,
+  onToggle,
+  onChange,
+}: {
+  label: string;
+  colours: { id: string; name: string }[];
+  colourId: string;
+  quantity: number;
+  rate: number | null;
+  /** Whether the line has a plan; without one every unit is charged. */
+  on: boolean;
+  /** A saved plan cannot be taken off, only changed. */
+  locked: boolean;
+  plan: PlanValue;
+  stock?: ColourStockResult;
+  disabled: boolean;
+  onToggle: (on: boolean) => void;
+  onChange: (plan: PlanValue) => void;
+}) {
+  const asked = colours.find((colour) => colour.id === colourId);
+  if (!asked) return null;
+  const freeOf = (id: string) => stock?.colours.find((colour) => String(colour.colourId) === id)?.free;
+  const painted = paintedIn(plan, colourId);
+  const same = Math.max(quantity - painted, 0);
+  const sameFree = freeOf(colourId);
+  const others = colours.filter((colour) => colour.id !== colourId);
+
+  return (
+    <div className="mt-1.5 max-w-80 space-y-1.5 rounded-md border border-border p-2 text-xs">
+      <label className="flex items-center gap-1.5 font-medium">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={disabled || (locked && on)}
+          title={locked && on ? "A saved plan can be changed, not taken off" : undefined}
+          onChange={(event) => onToggle(event.target.checked)}
+          aria-label={`Plan the colours for ${label}`}
+        />
+        Plan the colours
+      </label>
+      {!on ? (
+        <p className="text-muted-foreground">No plan: every unit is charged for repaint, and what is already {asked.name} is credited at dispatch.</p>
+      ) : (
+        <>
+          <p className="flex items-center justify-between gap-2">
+            <span>
+              Taken as {asked.name}: <strong className="tabular">{same}</strong>
+            </span>
+            {sameFree !== undefined ? <span className="tabular text-muted-foreground">{sameFree} free</span> : null}
+          </p>
+          {sameFree !== undefined && same > sameFree ? (
+            <p className="flex items-start gap-1 text-[var(--warning)]">
+              <AlertTriangle className="mt-px size-3 shrink-0" /> Only {sameFree} {asked.name} are free on these days.
+            </p>
+          ) : null}
+          {others.map((colour) => {
+            const free = freeOf(colour.id);
+            const typed = units(plan[colour.id]);
+            return (
+              <div key={colour.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">Paint over from {colour.name}</span>
+                {free !== undefined ? (
+                  <span className={`tabular ${typed > free ? "text-[var(--warning)]" : "text-muted-foreground"}`}>{free} free</span>
+                ) : null}
+                <Input
+                  value={plan[colour.id] ?? ""}
+                  onChange={(event) => onChange({ ...plan, [colour.id]: event.target.value })}
+                  inputMode="numeric"
+                  placeholder="0"
+                  aria-label={`${label}: units to paint over from ${colour.name}`}
+                  disabled={disabled}
+                  className="tabular h-7 w-16 text-right text-xs"
+                />
+              </div>
+            );
+          })}
+          {painted > quantity ? <p className="text-destructive">The plan paints over {painted}, but the line has {quantity}.</p> : null}
+          <p className="border-t border-border pt-1.5 text-muted-foreground">
+            To paint: <strong className="tabular text-foreground">{painted}</strong>
+            {rate !== null ? <> · charge {paintMoney(rate * painted)}</> : null}
+            {stock && !stock.dated ? " · add an event date to see free units" : null}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

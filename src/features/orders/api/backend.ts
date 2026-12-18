@@ -21,7 +21,16 @@ interface WireLine {
   lineTotal: Money;
   remark?: string | null;
   paint?: import("@/features/quotations/paint").LinePaint | null;
-  repaint?: { waived: number; notSent: number; charged: number; pending: number } | null;
+  repaint?: {
+    waived: number;
+    notSent: number;
+    charged: number;
+    pending: number;
+    /** Units the order charges painting for: the colour plan's, or every unit without one. */
+    planned?: number;
+    /** Units painted beyond the plan, added to the repaint charge. */
+    extra?: number;
+  } | null;
   rateType?: "QTY" | "SQFT" | "RFT" | null;
   set?: { groupId: string; name: string; discountPercent: number; miniBundle: { sets: number } } | null;
 }

@@ -915,6 +915,17 @@ function OrderLines({
                   {seesMoney && line.paint ? (
                     <span className="block text-xs font-normal text-muted-foreground">+ {formatMoney({ amount: line.paint.amount, currency: "INR" })} repaint</span>
                   ) : null}
+                  {line.paint?.sources != null && line.repaint ? (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      Colour plan: paint {line.repaint.planned ?? 0} of {line.quantity}
+                    </span>
+                  ) : null}
+                  {line.repaint?.extra ? (
+                    <span className="block text-xs font-normal text-[var(--warning)]">
+                      {line.repaint.extra} painted beyond the plan
+                      {seesMoney && line.paint ? `, ${formatMoney({ amount: line.repaint.extra * line.paint.rate, currency: "INR" })} added` : ""}
+                    </span>
+                  ) : null}
                   {line.repaint && line.repaint.waived + line.repaint.notSent + line.repaint.charged > 0 ? (
                     <span className="block text-xs font-normal text-muted-foreground">
                       {[

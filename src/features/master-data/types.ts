@@ -497,6 +497,8 @@ export interface BundleComponentView {
   variantName?: string | null;
   /** The part of the event this line is for ("Entry Gate"); null for a line in no section. */
   sectionName?: string | null;
+  /** A repaint product's colour in this set; null for a product sold in one colour. */
+  colourId?: string | null;
   /** The only alternatives a customer may swap this line for (curated by staff). */
   swapOptions?: BundleSwapView[];
 }
@@ -839,6 +841,8 @@ export interface CreateBundleRequest extends BundleStorefrontDetails {
     quantity: number;
     swapOptions?: { productId: string; variantId?: string }[];
     sectionName?: string;
+    /** A repaint product's colour in this set. */
+    colourId?: string;
   }[];
   /**
    * Ignored by the real backend: a bundle's price is derived from its items (ADR-005), so it is
