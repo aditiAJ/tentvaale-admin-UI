@@ -880,12 +880,56 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       unitRatePerDay: line.oneTime || line.rateOverride ? line.unitRatePerDay : undefined,
       oneTimeName: line.oneTime ? line.oneTimeName : undefined,
       oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
-      // "" takes a saved one off.
-      categoryName: line.oneTime ? line.category : undefined,
-      imageUrl: line.oneTime ? line.imageUrl : undefined,
       remark: line.remark,
       colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
-      paintPlan: planOf(line),
+      bundleSection: line.section,
+    }));
+
+  const revisionSave = useMutation({
+    mutationFn: (values: FormOutput) =>
+      reviseOrder(revision?.orderId ?? "", {
+        reason: values.reason,
+        miniBundles: setsToSend(values, values.functions),
+        deliveryCharge: values.deliveryCharge,
+        transportationCharge: values.transportationCharge,
+        installationCharge: values.installationCharge,
+        ...discountRequest(values),
+        lines: editedLines(values, values.functions),
+      }),
+    onSuccess: (result) => {
+      // The order, its payments and its quotation all changed together.
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      queryClient.invalidateQueries({ queryKey: ["quotations"] });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      const credited = Number(result.credited.amount);
+      toast.success(`${revision?.orderNumber ?? "The order"} changed`, {
+        description:
+          credited > 0
+            ? `${formatMoney(result.credited)} paid beyond the new total went onto a credit note for the customer.`
+            : `Quotation ${result.quotationNumber} was revised with it.`,
+      });
+      router.push(`/orders?id=${revision?.orderId ?? ""}`);
+    },
+    onError: (error) => setFormError(error instanceof ApiError ? error.message : "Could not save the order."),
+  });
+
+  /** The lines an edit sends, in the order shown: by function, then those on none. */
+  const editedLines = (values: FormOutput, list: FunctionValues[]) =>
+    byFunction(values.lines, list).map((index) => [values.lines[index], index] as const).map(([line, index]) => ({
+      ...sidesFor(line, index),
+      ...functionFields(line.functionKey, list),
+      lineId: line.lineId || undefined,
+      productId: line.oneTime ? "" : line.productId,
+      variantId: line.oneTime ? undefined : line.variantId || undefined,
+      quantity: line.quantity,
+      rentalDays: line.rentalDays,
+      // A one-time line has no catalogue rate, so its rate and name always go.
+      unitRatePerDay: line.oneTime || line.rateOverride ? line.unitRatePerDay : undefined,
+      oneTimeName: line.oneTime ? line.oneTimeName : undefined,
+      oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
+      remark: line.remark,
+      colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
       bundleSection: line.section,
     }));
 
@@ -953,7 +997,22 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           transportationCharge: values.transportationCharge,
           installationCharge: values.installationCharge,
           ...discountRequest(values),
-          lines: editedLines(values, list),
+          lines: byFunction(values.lines, list).map((index) => [values.lines[index], index] as const).map(([line, index]) => ({
+            ...sidesFor(line, index),
+            ...functionFields(line.functionKey, list),
+            lineId: line.lineId || undefined,
+            productId: line.oneTime ? "" : line.productId,
+            variantId: line.oneTime ? undefined : line.variantId || undefined,
+            quantity: line.quantity,
+            rentalDays: line.rentalDays,
+            // A one-time line has no catalogue rate, so its rate and name always go.
+            unitRatePerDay: line.oneTime || line.rateOverride ? line.unitRatePerDay : undefined,
+            oneTimeName: line.oneTime ? line.oneTimeName : undefined,
+            oneTimeRateType: line.oneTime ? line.oneTimeRateType : undefined,
+            remark: line.remark,
+            colourId: !line.oneTime && line.colourId ? Number(line.colourId) : undefined,
+            bundleSection: line.section,
+          })),
         });
       }
       const customer = customers.data?.find((candidate) => candidate.id === customerId);
@@ -1145,9 +1204,9 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || uploading > 0}>
-              {saving ? <Loader2 className="animate-spin" /> : null}
-              {revision ? "Save changes to the order" : existing ? "Save changes" : "Create quotation"}
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? <Loader2 className="animate-spin" /> : null}
+              {existing ? "Save changes" : "Create quotation"}
             </Button>
           </>
         }
@@ -1497,7 +1556,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                             value={line.category}
                             onChange={(event) => setValue(`lines.${index}.category`, event.target.value, { shouldDirty: true })}
                             aria-label={`Category of one-time product ${index + 1}`}
-                            disabled={saving || categories.isPending}
+                            disabled={mutation.isPending || categories.isPending}
                             className="h-8 text-xs"
                           >
                             <option value="">{categories.isPending ? "Loading categories" : "Choose a category"}</option>
@@ -1527,7 +1586,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                           <OneTimePhoto
                             url={line.imageUrl}
                             label={`Photo of one-time product ${index + 1}`}
-                            disabled={saving}
+                            disabled={mutation.isPending}
                             onChange={(url) => setValue(`lines.${index}.imageUrl`, url, { shouldDirty: true })}
                             onBusy={(busy) => setUploading((count) => count + (busy ? 1 : -1))}
                           />
@@ -1632,7 +1691,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                             placeholder={products.isPending ? "Loading catalogue" : "Choose a product — type to search"}
                             aria-label={`Product for line ${index + 1}`}
                             aria-invalid={Boolean(rowErrors?.productId)}
-                            disabled={products.isPending || saving}
+                            disabled={products.isPending || mutation.isPending}
                             className="min-w-52"
                           />
                         )}
@@ -1721,7 +1780,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                               locked={Boolean(heldPaint(line)?.sources != null && heldPaint(line)?.colourId === Number(line.colourId))}
                               plan={line.plan ?? {}}
                               stock={colourStock.get(field.id)}
-                              disabled={saving}
+                              disabled={mutation.isPending}
                               onToggle={(on) => setValue(`lines.${index}.planOn`, on, { shouldDirty: true })}
                               onChange={(plan) => setValue(`lines.${index}.plan`, plan, { shouldDirty: true })}
                             />
@@ -1759,25 +1818,32 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                           ))}
                         </Select>
                       ) : null}
-                      {/* Picked from the list, or typed as a new name; a pick is what moves the line to its group. */}
-                      <div className="mt-1.5">
-                        <Combobox
-                          value={line?.section ?? ""}
-                          options={sectionOptions}
-                          placeholder="Section (optional)"
-                          aria-label={`Section for line ${position + 1}`}
-                          aria-invalid={Boolean(rowErrors?.section)}
-                          disabled={saving}
-                          onChange={(next) => {
-                            const name = next.trim();
-                            if (name === (line?.section ?? "")) return;
-                            // A Mini Bundle's sets stay together, so they move to a section together.
-                            (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
-                              setValue(`lines.${member}.section`, name, { shouldDirty: true, shouldValidate: true }),
-                            );
-                          }}
-                        />
-                      </div>
+                      {/* Applied when the box is left (or on Enter), so the line does not jump to its group while typing. */}
+                      <Input
+                        key={`${field.id}:${line?.section ?? ""}`}
+                        defaultValue={line?.section ?? ""}
+                        list="quotation-sections"
+                        placeholder="Section (optional), e.g. Entry Gate"
+                        aria-label={`Section for line ${position + 1}`}
+                        aria-invalid={Boolean(rowErrors?.section)}
+                        maxLength={100}
+                        disabled={mutation.isPending}
+                        className="mt-1.5 h-8 text-xs"
+                        onBlur={(event) => {
+                          const next = event.currentTarget.value.trim();
+                          if (next === (line?.section ?? "")) return;
+                          // A Mini Bundle's sets stay together, so they move to a section together.
+                          (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
+                            setValue(`lines.${member}.section`, next, { shouldDirty: true, shouldValidate: true }),
+                          );
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                          }
+                        }}
+                      />
                       {rowErrors?.section ? <p className="mt-1 text-xs text-destructive">{rowErrors.section.message}</p> : null}
                       {rowErrors?.remark ? <p className="mt-1 text-xs text-destructive">{rowErrors.remark.message}</p> : null}
                     </TD>
@@ -1900,7 +1966,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                           size="icon"
                           // The last line is not removable: a quotation with none
                           // is refused, so the form never offers that state.
-                          disabled={(fields.length === 1 && newSets.fields.length === 0) || saving}
+                          disabled={(fields.length === 1 && newSets.fields.length === 0) || mutation.isPending}
                           onClick={() => remove(index)}
                           aria-label={`Remove line ${index + 1}`}
                           title={
