@@ -11,6 +11,7 @@ import { bucketOf, isFromStorefront, type QuotationBucket } from "@/features/quo
 import { QuotationVersions } from "@/features/quotations/components/QuotationPanels";
 import { QuotationPlanPanel } from "@/features/quotations/components/QuotationPlanPanel";
 import { ReceivedCards, ReceivedDetail } from "@/features/quotations/components/ReceivedView";
+import { RepaintNotice } from "@/features/quotations/components/RepaintNotice";
 import {
   LinesByFunction,
   PriceGrid,
@@ -423,6 +424,8 @@ function FlowDetail({ quotation: q, onConvert, showBilling }: { quotation: Quota
         {q.changeRequestNote ? <Alert tone="warning" title={`Customer asked for changes: ${q.changeRequestNote}`} /> : null}
         {q.status === "REJECTED" && q.rejectionReason ? <Alert tone="error" title={`Closed: ${q.rejectionReason}`} /> : null}
       </Card>
+
+      <RepaintNotice quotation={q} />
 
       <Card className="space-y-5 p-5">
         <PriceGrid quotation={q} />

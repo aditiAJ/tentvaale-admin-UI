@@ -5,6 +5,7 @@ import { apiFetch } from "@/services/api-client";
 import { IS_MOCK } from "@/services/data-source";
 import { formatMoney, type Money } from "@/lib/money";
 import { Input } from "@/components/ui/input";
+import { NO_COLOUR } from "@/features/inventory/api/repaints";
 
 /** The colour questions asked as paintable items leave (ADR-019): truck loading and "Record dispatch". */
 
@@ -81,7 +82,7 @@ export function paintAnswer(
  */
 /**
  * What the order's colour plan says for units going out now (repaint refinement): units already painted for the order on
- * the Repaint jobs tab go as "recorded on the Repaint page", the rest of the plan as painted over from its colours, and
+ * its record go as "painted earlier", the rest of the plan as painted over from its colours, and
  * the others as already the colour. Null when the line has no plan. Staff can still change every number.
  */
 export function planFill(
@@ -187,7 +188,11 @@ export function PaintQuestions({
           <p>
             <strong>{rest}</strong> had to be painted {colour}. What colour before?
           </p>
-          {option.palette
+          {[
+            ...option.palette,
+            // The plan may name units that had no colour; kept visible even if none are left, so the number can be changed.
+            ...(value.over[NO_COLOUR] && !option.palette.some((c) => c.colourId === NO_COLOUR) ? [{ colourId: NO_COLOUR, name: "No colour set" }] : []),
+          ]
             .filter((c) => c.colourId !== colourId)
             .map((c) => (
               <label key={c.colourId} className="flex items-center justify-between gap-2">
@@ -205,7 +210,7 @@ export function PaintQuestions({
               </label>
             ))}
           <label className="flex items-center justify-between gap-2">
-            <span>Already recorded on the Repaint page</span>
+            <span>Painted earlier, and the colour counts are already changed</span>
             <Input
               className={box}
               inputMode="numeric"

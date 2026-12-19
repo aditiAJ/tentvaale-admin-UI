@@ -143,6 +143,7 @@ interface WireProduct {
   hsnCode?: string | null;
   tag: string | null;
   hasVariants: boolean;
+  repaintEnabled?: boolean;
   active: boolean;
   length?: number | null;
   width?: number | null;
@@ -403,6 +404,7 @@ function productFromWire(product: WireProduct, variants: WireVariant[] = []): Pr
     wholesaleRate: money(product.wholesaleRate),
     retailRate: money(product.dailyRate),
     hasVariants: product.hasVariants,
+    repaintEnabled: product.repaintEnabled ?? false,
     maxOrderable: product.maxOrderable ?? null,
     variants: list.map(variantFromWire),
     axes: (product.axes ?? []).map((axis) => ({
@@ -488,6 +490,7 @@ function productBody(request: CreateProductRequest) {
     // Sent on every save: the backend replaces it, so leaving it out would erase it.
     hsnCode: request.hsnCode?.trim() || null,
     hasVariants: request.hasVariants,
+    repaintEnabled: request.repaintEnabled,
     // Sent on every save: the backend replaces these, so leaving them out would erase them.
     length: request.dimensions?.length ?? null,
     width: request.dimensions?.width ?? null,

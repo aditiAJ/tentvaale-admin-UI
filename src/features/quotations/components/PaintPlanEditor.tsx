@@ -2,6 +2,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { NO_COLOUR } from "@/features/inventory/api/repaints";
 import { paintMoney } from "@/features/quotations/paint";
 import type { ColourStockResult } from "@/features/quotations/colourStock";
 
@@ -20,6 +21,24 @@ export function planEntries(plan: PlanValue, colourId: string) {
 /** Units to paint over under this plan. */
 export const paintedIn = (plan: PlanValue, colourId: string) =>
   planEntries(plan, colourId).reduce((sum, entry) => sum + entry.quantity, 0);
+
+/**
+ * A saved line's plan once its quantity changes by `delta`: painting happens only when the colour's own units are used
+ * up, so more units are more to paint, and fewer come off the painted ones first. Null when the line paints nothing.
+ */
+export function shiftPlan(sources: string | null | undefined, delta: number, quantity: number): PlanValue | null {
+  const plan = Object.entries(planFromSources(sources)).map(([id, text]) => [id, Number(text)] as [string, number]);
+  if (plan.length === 0) return null;
+  const painted = plan.reduce((sum, [, count]) => sum + count, 0);
+  let change = Math.min(Math.max(painted + delta, 0), quantity) - painted;
+  if (change > 0) plan[plan.length - 1][1] += change;
+  for (let i = plan.length - 1; i >= 0 && change < 0; i--) {
+    const off = Math.min(plan[i][1], -change);
+    plan[i][1] -= off;
+    change += off;
+  }
+  return Object.fromEntries(plan.map(([id, count]) => [id, String(count)]));
+}
 
 /** A plan as a saved line keeps it ("colourId:units,..."), for the form. */
 export function planFromSources(sources: string | null | undefined): PlanValue {
@@ -71,6 +90,8 @@ export function PaintPlanEditor({
   const same = Math.max(quantity - painted, 0);
   const sameFree = freeOf(colourId);
   const others = colours.filter((colour) => colour.id !== colourId);
+  // Units whose colour nobody has set can be painted too.
+  if (freeOf(String(NO_COLOUR)) !== undefined || units(plan[NO_COLOUR])) others.push({ id: String(NO_COLOUR), name: "units with no colour set" });
 
   return (
     <div className="mt-1.5 max-w-80 space-y-1.5 rounded-md border border-border p-2 text-xs">

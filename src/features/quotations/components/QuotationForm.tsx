@@ -15,7 +15,7 @@ import { listCategories, listCustomers, listProducts, masterDataKeys } from "@/f
 import { OneTimePhoto } from "@/features/quotations/components/OneTimePhoto";
 import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
 import { paintMoney, repaintMessage } from "@/features/quotations/paint";
-import { PaintPlanEditor, paintedIn, planEntries, planFromSources } from "@/features/quotations/components/PaintPlanEditor";
+import { PaintPlanEditor, paintedIn, planEntries, planFromSources, shiftPlan } from "@/features/quotations/components/PaintPlanEditor";
 import { useColourStock } from "@/features/quotations/colourStock";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { choosableVariants } from "@/features/master-data/variants";
@@ -604,6 +604,16 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     const product = productsById.get(choice.productId);
     if (!product) return choice.dailyRate;
     return quotedFor(product, product.hasVariants ? product.variants?.find((v) => v.id === choice.variantId) : undefined);
+  };
+
+  /** A saved line that paints units over keeps its plan in step with a new quantity; the numbers stay editable. */
+  const followPlan = (index: number, typed: string) => {
+    const line = getValues(`lines.${index}`);
+    const saved = line.lineId ? storedLines.get(line.lineId) : undefined;
+    const quantity = Number(typed);
+    if (!saved?.paint || String(saved.paint.colourId) !== line.colourId || !Number.isInteger(quantity) || quantity < 1) return;
+    const plan = shiftPlan(saved.paint.sources, quantity - saved.quantity, quantity);
+    if (plan) setValue(`lines.${index}.plan`, plan, { shouldDirty: true });
   };
 
   /** The saved line a form line still is, when it belongs to a Mini Bundle's sets. */
@@ -1819,6 +1829,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                             {...register(`lines.${index}.quantity`, {
                               onChange: (event) => {
                                 if (areaLine) followArea(field.id, event.target.value);
+                                followPlan(index, event.target.value);
                               },
                             })}
                             aria-label={areaLine ? `Area for line ${index + 1}` : `Quantity for line ${index + 1}`}

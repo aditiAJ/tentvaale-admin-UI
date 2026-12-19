@@ -131,6 +131,8 @@ export interface ProductView extends Partial<ProductStorefrontDetails> {
    * warehouse or out on rent without a variant.
    */
   hasVariants: boolean;
+  /** The "Repaint product" toggle: the product has a repaint button. Absent in mock mode. */
+  repaintEnabled?: boolean;
   /** The most that can be ordered of the product, as stated by a product import; null: worked out from the stock. */
   maxOrderable?: number | null;
   /** Every product has at least one variant (the default, hidden while it is the only one). */
@@ -266,6 +268,7 @@ export interface CreateProductRequest extends ProductStorefrontDetails {
   wholesaleRate: number;
   retailRate: number;
   hasVariants: boolean;
+  repaintEnabled?: boolean;
   /** The full set to keep: on update, anything left out is removed. */
   media: MediaAsset[];
   /** Only when creating: variants and opening stock saved with the product. */

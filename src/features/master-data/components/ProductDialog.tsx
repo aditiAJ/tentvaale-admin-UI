@@ -16,6 +16,7 @@ import {
   masterDataKeys,
   updateProduct,
 } from "@/features/master-data/api";
+import { getProductFinish, saveProductFinish } from "@/features/master-data/api/finish";
 import {
   ATTRIBUTE_SUGGESTIONS,
   RATE_TYPE_LABEL,
@@ -93,6 +94,9 @@ const schema = z.object({
   subCategoryId: z.string({ error: "Choose a sub-category" }).min(1, "Choose a sub-category"),
   // The product's stock (step 1) and its variants with their own stock (step 2).
   ...variantStepShape,
+
+  // "Repaint product": gives the product its repaint button on the Products page.
+  repaint: z.boolean(),
 
   // Storefront details. Lists are edited as chips and arrive already trimmed.
   rateType: z.enum(RATE_TYPES),
@@ -385,6 +389,7 @@ function ProductForm({
       // Every storefront detail may be absent — always so in api mode, where
       // the backend does not know them — so each falls back to empty.
       rateType: existing?.rateType ?? "Qty",
+      repaint: existing?.repaintEnabled ?? false,
       length: existing?.dimensions ? dimensionText(existing.dimensions.length) : (legacySize?.length ?? ""),
       width: existing?.dimensions ? dimensionText(existing.dimensions.width) : (legacySize?.width ?? ""),
       height: existing?.dimensions ? dimensionText(existing.dimensions.height) : (legacySize?.height ?? ""),
@@ -495,8 +500,8 @@ function ProductForm({
 
   const mutation = useMutation({
     // `nextStep` is set by Save & Next: the product is saved and the dialog stays open on that step.
-    mutationFn: ({ values }: { values: FormOutput; nextStep?: number }) => {
-      const { length, width, height, dimensionUnit, variants, stock, ...rest } = values;
+    mutationFn: async ({ values }: { values: FormOutput; nextStep?: number }) => {
+      const { length, width, height, dimensionUnit, variants, stock, repaint, ...rest } = values;
       // A warehouse that held some of a variant and is no longer listed is emptied.
       const emptied = (variantId: string | undefined, kept: { warehouseId: string }[]) =>
         variantId
@@ -559,7 +564,14 @@ function ProductForm({
         hasVariants: existing && !grid ? existing.hasVariants : filled.length > 0 || Boolean(existing && !plain),
         setup: existing && !grid ? undefined : setupOf(),
       };
-      return existing ? updateProduct(existing.id, request) : createProduct(request);
+      const hasVariants = request.hasVariants;
+      const body = { ...request, repaintEnabled: repaint && !hasVariants };
+      if (!existing) return createProduct(body);
+      // Switched off: a product set up for repaint goes back to a fixed one, or its colours would still be on sale.
+      if (existing.repaintEnabled && !repaint && (await getProductFinish(existing.id)).finishMode === "PAINTABLE") {
+        await saveProductFinish(existing.id, { finishMode: "FIXED" });
+      }
+      return updateProduct(existing.id, body);
     },
     onSuccess: async (product, { nextStep }) => {
       queryClient.invalidateQueries({ queryKey: masterDataKeys.products });
@@ -569,6 +581,7 @@ function ProductForm({
       // Collections and bundles show each product's name (and collections its image).
       queryClient.invalidateQueries({ queryKey: masterDataKeys.featuredCollections });
       queryClient.invalidateQueries({ queryKey: masterDataKeys.bundles });
+      queryClient.invalidateQueries({ queryKey: ["master-data", "product-finish"] });
       onStored?.(product);
       if (nextStep !== undefined && onSaved) {
         toast.success(`${product.name} saved`, { description: `Now: ${STEPS[nextStep].label}` });
@@ -1004,6 +1017,38 @@ function ProductForm({
               <p className={cn("text-xs", rateNote.warn ? "text-warning" : "text-muted-foreground")}>{rateNote.text}</p>
             ) : null}
           </fieldset>
+
+          <Controller
+            control={control}
+            name="repaint"
+            render={({ field }) => {
+              const on = field.value && !hasFilledVariants;
+              return (
+                <div className="rounded-lg border border-border p-3.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    onClick={() => field.onChange(!field.value)}
+                    disabled={busy || hasFilledVariants}
+                    className="flex items-center gap-2 rounded-full text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                  >
+                    <span aria-hidden="true" className={cn("relative inline-flex h-4.5 w-8 rounded-full transition-colors", on ? "bg-primary" : "bg-muted-foreground/30")}>
+                      <span className={cn("absolute top-0.5 left-0.5 size-3.5 rounded-full bg-white shadow-sm transition-transform", on && "translate-x-3.5")} />
+                    </span>
+                    Repaint product
+                  </button>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {hasFilledVariants
+                      ? "A product with variants cannot be repainted."
+                      : existing?.repaintEnabled && !field.value
+                        ? "Saving removes its repaint colours and colour counts. Stock quantities stay."
+                        : "Adds a repaint button to this product, for its colours, stock and repaint work."}
+                  </p>
+                </div>
+              );
+            }}
+          />
 
           <Field label="Description" error={errors.description?.message}>
             {(props) => (

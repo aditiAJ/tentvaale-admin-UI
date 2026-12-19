@@ -2,7 +2,10 @@ import { apiFetch, ApiError } from "@/services/api-client";
 import { IS_MOCK } from "@/services/data-source";
 import type { StockColour } from "@/features/inventory/api/transfers";
 
-/** Repainting paintable stock (ADR-019). Real backend only: in mock mode every call is refused. */
+/** Repaint products' stock by colour (ADR-019). Real backend only: in mock mode every call is refused. */
+
+/** Listed as one more colour: units whose colour nobody has set. */
+export const NO_COLOUR = 0;
 
 export interface PaintableWarehouse {
   warehouseId: number;
@@ -19,33 +22,6 @@ export interface PaintableProductStock {
   sku: string;
   palette: StockColour[];
   warehouses: PaintableWarehouse[];
-}
-
-export interface RepaintView {
-  id: string;
-  productName: string;
-  warehouseName: string;
-  fromColour: string;
-  toColour: string;
-  quantity: number;
-  cost: number | null;
-  doneOn: string;
-  notes: string | null;
-  doneBy: string | null;
-}
-
-export interface RepaintRequest {
-  requestId: string;
-  productId: number;
-  warehouseId: number;
-  fromColourId: number;
-  toColourId: number;
-  quantity: number;
-  cost?: number;
-  doneOn?: string;
-  notes?: string;
-  /** The order the units are painted for ahead of dispatch. */
-  orderId?: string;
 }
 
 export interface RepaintJob {
@@ -68,17 +44,10 @@ const needsBackend = <T>() => Promise.reject<T>(new ApiError("Repaints need the 
 export const listPaintableStock = (signal?: AbortSignal): Promise<PaintableProductStock[]> =>
   IS_MOCK ? needsBackend() : apiFetch(`${BASE}/paintable-stock`, { signal });
 
-export const listRepaints = (signal?: AbortSignal): Promise<RepaintView[]> =>
-  IS_MOCK ? needsBackend() : apiFetch(`${BASE}/repaints?limit=100`, { signal });
-
-export const createRepaint = (body: RepaintRequest): Promise<RepaintView> =>
-  IS_MOCK ? needsBackend() : apiFetch(`${BASE}/repaints`, { method: "POST", body });
-
 export const listRepaintJobs = (signal?: AbortSignal): Promise<RepaintJob[]> =>
   IS_MOCK ? needsBackend() : apiFetch(`${BASE}/repaint-jobs`, { signal });
 
 export const repaintKeys = {
   stock: ["inventory", "paintable-stock"] as const,
-  history: ["inventory", "repaints"] as const,
   jobs: ["inventory", "repaint-jobs"] as const,
 };

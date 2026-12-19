@@ -38,7 +38,7 @@ import {
 import { DEFAULT_SORT, SortSelect, sortItems, type SortKey } from "@/features/master-data/sorting";
 import { ProductImageCarousel } from "@/features/master-data/components/ProductImageCarousel";
 import { ProductDetailPanel } from "@/features/master-data/components/ProductDetailPanel";
-import { PaintColoursDialog } from "@/features/master-data/components/PaintColoursDialog";
+import { RepaintDialog } from "@/features/master-data/components/RepaintDialog";
 import { ProductDialog } from "@/features/master-data/components/ProductDialog";
 import { ProductExportButton } from "@/features/master-data/components/ProductExportButton";
 import { ProductImportButton } from "@/features/master-data/components/ProductImportButton";
@@ -76,17 +76,21 @@ function useWideScreen(): boolean {
 export function ProductsPage({
   initialCategoryId = "",
   initialSubCategoryId = "",
+  repaint,
 }: {
   /** Opens the list already filtered to a category, as linked from the Categories page. */
   initialCategoryId?: string;
   /** Or to one sub-category, which wins over its category. */
   initialSubCategoryId?: string;
+  /** Opens this product's repaint window at once, as linked from a quotation that needs painting. */
+  repaint?: { productId: string; need?: { colourId: number; quantity: number } };
 } = {}) {
   const seesMoney = useCan("FINANCIALS_VIEW");
   const canAdd = useCan("PRODUCT_ADD");
   const canEdit = useCan("PRODUCT_EDIT");
   const canDelete = useCan("PRODUCT_DELETE");
   const [painting, setPainting] = useState<ProductView | null>(null);
+  const [linked, setLinked] = useState(repaint);
   const [filters, setFilters] = useState<ProductFilters>(() => ({
     ...EMPTY_FILTERS,
     categoryIds: initialCategoryId && !initialSubCategoryId ? [initialCategoryId] : [],
@@ -147,6 +151,8 @@ export function ProductsPage({
     }
     return reasons;
   }, [categories.data]);
+
+  const repaintOpen = painting ?? (linked ? (data ?? []).find((product) => product.id === linked.productId) : undefined);
 
   const visible = useMemo(
     () =>
@@ -384,17 +390,19 @@ export function ProductsPage({
                         View details
                       </Button>
                       <div className="ml-auto flex gap-0.5">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          onClick={() => setPainting(product)}
-                          aria-haspopup="dialog"
-                          aria-label={`Paint colours of ${product.name}`}
-                          title="Paint colours"
-                        >
-                          <PaintBucket />
-                        </Button>
+                        {product.repaintEnabled ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            onClick={() => setPainting(product)}
+                            aria-haspopup="dialog"
+                            aria-label={`Repaint ${product.name}`}
+                            title="Repaint"
+                          >
+                            <PaintBucket />
+                          </Button>
+                        ) : null}
                         {canEdit ? (
                           <Button
                             variant="ghost"
@@ -481,7 +489,18 @@ export function ProductsPage({
         </>
       )}
 
-      {painting ? <PaintColoursDialog product={painting} onClose={() => setPainting(null)} /> : null}
+      {repaintOpen ? (
+        <RepaintDialog
+          product={repaintOpen}
+          need={linked?.productId === repaintOpen.id ? linked.need : undefined}
+          onClose={() => {
+            setPainting(null);
+            setLinked(undefined);
+            // So that a reload does not open it again.
+            if (linked) window.history.replaceState(null, "", window.location.pathname);
+          }}
+        />
+      ) : null}
 
       {viewing ? (
         <ProductDetailPanel

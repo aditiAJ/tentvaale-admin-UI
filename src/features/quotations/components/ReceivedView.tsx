@@ -10,6 +10,7 @@ import type { QuotationView } from "@/features/quotations/types";
 import { discountSuffix } from "@/features/quotations/discount";
 import { LinesByFunction, PriceGrid, VenueRow, formatEventDate, isPositive } from "@/features/quotations/components/QuotationParts";
 import { QuotationPlanPanel } from "@/features/quotations/components/QuotationPlanPanel";
+import { RepaintNotice } from "@/features/quotations/components/RepaintNotice";
 import { EventDateDialog } from "@/features/quotations/components/EventDateDialog";
 import { Button } from "@/components/ui/button";
 import { IS_MOCK } from "@/services/data-source";
@@ -197,6 +198,8 @@ export function ReceivedDetail({ quotation: q, actions }: { quotation: Quotation
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">{actions}</div>
       </Card>
+
+      <RepaintNotice quotation={q} />
 
       <Card className="space-y-4 p-5">
         <h3 className="text-sm font-semibold">The event</h3>
