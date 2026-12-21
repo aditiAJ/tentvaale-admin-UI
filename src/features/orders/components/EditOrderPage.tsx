@@ -85,6 +85,12 @@ export function EditOrderPage({ orderId }: { orderId: string }) {
         held: b ? Number(b.verifiedPaid.amount) - Number(b.movedToCredit?.amount ?? 0) : undefined,
         creditApplied: b ? Number(b.creditApplied.amount) : undefined,
         scheduleTotal: b && b.schedule.length > 0 ? b.schedule.reduce((sum, line) => sum + Number(line.amount.amount), 0) : undefined,
+        // Painting beyond a colour plan, charged at dispatch, is on the order and not on its quotation; an edit keeps it.
+        keptRepaint:
+          Math.max(
+            Math.round((Number(order.data.repaintAmount?.amount ?? 0) - Number(quotation.data.repaintAmount?.amount ?? 0)) * 100) / 100,
+            0,
+          ) || undefined,
       }}
     />
   );

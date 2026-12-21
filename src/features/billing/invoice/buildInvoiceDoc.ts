@@ -75,6 +75,8 @@ export interface InvoiceBody {
     installationAndDismantling: number;
     securityDeposit: number;
     creditNotesApplied?: number;
+    /** Paid beyond what the changed order came to, held on a credit note (absent when nothing was). */
+    movedToCredit?: number;
     roundOff?: number | null;
     grandTotal: number;
     amountInWords: string;
@@ -170,6 +172,7 @@ export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc
       installationAndDismantling: sm.installationAndDismantling,
       securityDeposit: sm.securityDeposit,
       creditNotesApplied: sm.creditNotesApplied ?? 0,
+      movedToCredit: sm.movedToCredit ?? 0,
       roundOff: sm.roundOff ?? null,
       grandTotal: sm.grandTotal,
       orderTotal: sm.orderTotal ?? null,

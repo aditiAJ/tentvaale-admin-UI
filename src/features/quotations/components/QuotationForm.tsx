@@ -275,6 +275,11 @@ export interface OrderRevisionContext {
   creditApplied?: number;
   /** What the agreed instalments add up to. */
   scheduleTotal?: number;
+  /**
+   * Painting beyond a colour plan that was charged at dispatch. It is on the order only, never on the quotation, and an
+   * edit keeps it, so the form adds it to its estimate.
+   */
+  keptRepaint?: number;
 }
 
 /**
@@ -653,7 +658,9 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     orderTax?.rate != null
       ? gstOn(taxable, orderTax.rate, "same", orderTax.intraState ? "same" : "other")
       : gstOn(taxable, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
-  const calculatedPaise = Math.round((taxable + (gst?.total ?? 0) + repaintEstimate + watchedDelivery + watchedTransportation + watchedInstallation) * 100);
+  // Painting charged at dispatch beyond a colour plan stays on the order when it is edited (no discount, no GST).
+  const keptRepaint = revision?.keptRepaint ?? 0;
+  const calculatedPaise = Math.round((taxable + (gst?.total ?? 0) + repaintEstimate + keptRepaint + watchedDelivery + watchedTransportation + watchedInstallation) * 100);
   const estimate = Math.round(calculatedPaise / 100);
   const roundOffEstimate = (estimate * 100 - calculatedPaise) / 100;
 
@@ -920,7 +927,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       toast.success(`${revision?.orderNumber ?? "The order"} changed`, {
         description:
           credited > 0
-            ? `${formatMoney(result.credited)} paid beyond the new total went onto a credit note for the customer.`
+            ? `${formatMoney(result.credited)} paid beyond the new total went back to the customer as credit.`
             : `Quotation ${result.quotationNumber} was revised with it.`,
       });
       router.push(`/orders?id=${revision?.orderId ?? ""}`);
@@ -1180,7 +1187,8 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
             </Field>
             {beyondTotal > 0 ? (
               <Alert tone="warning" title={`About ${formatMoney({ amount: beyondTotal, currency: "INR" })} more has been paid than the new total.`}>
-                When you save, it goes onto a credit note for the customer and no longer counts as paid on this order.
+                When you save, it becomes credit the customer can use on another order and no longer counts as paid on this
+                order. Money paid in cash goes onto a new credit note; credit already applied here goes back onto its own note.
               </Alert>
             ) : null}
             {revision.scheduleTotal != null && revision.scheduleTotal > estimate ? (
@@ -2124,6 +2132,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
               </p>
             )}
             {repaintEstimate > 0 ? <EstimateRow label="Repaint charges (no discount, no GST)" amount={repaintEstimate} /> : null}
+            {keptRepaint > 0 ? <EstimateRow label="Extra painting already charged (no GST)" amount={keptRepaint} /> : null}
             {watchedDelivery + watchedTransportation + watchedInstallation > 0 ? (
               <EstimateRow label="Delivery & installation (no GST)" amount={watchedDelivery + watchedTransportation + watchedInstallation} />
             ) : null}

@@ -359,6 +359,8 @@ export async function reviseOrder(orderId: string, request: ReviseOrderRequest):
         unitRatePerDay: line.unitRatePerDay,
         remark: line.remark,
         colourId: line.colourId,
+        // Absent keeps the plan the line has; a list (even an empty one) is the plan.
+        paintPlan: line.paintPlan,
         lengthFt: line.lengthFt,
         widthFt: line.widthFt,
         bundleSection: line.bundleSection,

@@ -94,6 +94,8 @@ export interface InvoiceDoc {
     installationAndDismantling: number;
     securityDeposit: number;
     creditNotesApplied: number;
+    /** Paid beyond what the changed order came to and held on a credit note for the customer; 0 when nothing was. */
+    movedToCredit?: number;
     /** What made the total a whole rupee, already inside grandTotal; null when nothing was rounded. */
     roundOff?: number | null;
     grandTotal: number;
@@ -497,6 +499,13 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
                   GST is charged on the rental charges only. {t.repaintCharges ? "Repaint charges, transportation" : "Transportation"}
                   {t.securityDeposit > 0 ? ", installation and the refundable security deposit are" : " and installation are"} shown separately and carry no GST.
                 </Text>
+                {(t.movedToCredit ?? 0) > 0 ? (
+                  <Text style={[s.small, { marginTop: 2 }]}>
+                    Payments received come to ₹ {money(doc.payments.reduce((sum, p) => sum + p.amount, 0))}. ₹ {money(t.movedToCredit ?? 0)} of that was
+                    not needed for this invoice, because the order was changed to a lower amount after the payment, and is held as credit for
+                    the customer to use on another order.
+                  </Text>
+                ) : null}
               </View>
             </View>
             <View style={s.summary}>
