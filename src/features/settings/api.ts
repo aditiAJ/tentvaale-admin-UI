@@ -94,7 +94,38 @@ export const getHero = (signal?: AbortSignal) => apiFetch<SiteHero>(`${BASE}/mas
 export const updateHero = (hero: { light: string; dark: string }) =>
   apiFetch<SiteHero>(`${BASE}/master-data/company/hero`, { method: "PUT", body: hero });
 
+/** One of the storefront's loading quotes, as the back office sees it (switched-off ones too). */
+export interface LoadingQuote {
+  id: number;
+  text: string;
+  active: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** Every quote of the company, and the limits the server holds them to. */
+export interface LoadingQuoteList {
+  quotes: LoadingQuote[];
+  /** The most quotes the company can have. */
+  limit: number;
+  /** The most characters one quote can have. */
+  maxLength: number;
+}
+
+export const listLoadingQuotes = (signal?: AbortSignal) =>
+  apiFetch<LoadingQuoteList>(`${BASE}/config/loading-quotes`, { signal });
+
+export const createLoadingQuote = (input: { text: string; active: boolean }) =>
+  apiFetch<LoadingQuote>(`${BASE}/config/loading-quotes`, { method: "POST", body: input });
+
+export const updateLoadingQuote = (id: number, input: { text: string; active: boolean }) =>
+  apiFetch<LoadingQuote>(`${BASE}/config/loading-quotes/${id}`, { method: "PUT", body: input });
+
+export const deleteLoadingQuote = (id: number) =>
+  apiFetch<void>(`${BASE}/config/loading-quotes/${id}`, { method: "DELETE" });
+
 export const settingsKeys = {
+  loadingQuotes: ["settings", "loading-quotes"] as const,
   hero: ["settings", "hero"] as const,
   numbering: ["settings", "numbering"] as const,
   company: ["settings", "company"] as const,

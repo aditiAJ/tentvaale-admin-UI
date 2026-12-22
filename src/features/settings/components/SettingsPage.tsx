@@ -11,6 +11,7 @@ import {
   Landmark,
   Loader2,
   Percent,
+  Quote,
   ScrollText,
   SlidersHorizontal,
   type LucideIcon,
@@ -21,6 +22,7 @@ import { ApiError } from "@/services/api-client";
 import { getCompany, settingsKeys, updateCompany, type CompanyProfile } from "@/features/settings/api";
 import { NumberingPage } from "@/features/settings/components/NumberingPage";
 import { PoliciesPage } from "@/features/settings/components/PoliciesPage";
+import { LoadingQuotesPanel } from "@/features/settings/components/LoadingQuotesPanel";
 import { GeneralSettings } from "@/features/settings/components/GeneralSettings";
 import { ImageUploadField } from "@/features/settings/components/ImageUploadField";
 import { PageHeader } from "@/components/page-header";
@@ -36,7 +38,7 @@ import { isStateName, matchState } from "@/lib/indian-states";
 import { MAPS_KEY, cityOf, detailsOf, type Place } from "@/lib/maps";
 import { cn } from "@/lib/utils";
 
-type TabKey = "profile" | "tax" | "bank" | "numbering" | "policies";
+type TabKey = "profile" | "tax" | "bank" | "numbering" | "policies" | "loading-quotes";
 
 /** The two halves of Settings: the business (everything it has always held) and the signed-in person's own preferences. */
 type SectionKey = "company" | "general";
@@ -57,6 +59,7 @@ const TABS: { key: TabKey; label: string; hint: string; icon: LucideIcon }[] = [
   { key: "bank", label: "Bank & payments", hint: "Bank account and UPI", icon: Landmark },
   { key: "numbering", label: "Numbering", hint: "Quotation, order, invoice numbers", icon: Hash },
   { key: "policies", label: "Policies", hint: "Terms, cancellation, damage, delivery", icon: ScrollText },
+  { key: "loading-quotes", label: "Storefront loading quotes", hint: "Quotes shown while storefront pages load", icon: Quote },
 ];
 
 /** The company details as the form holds them: text, so a half-typed number is never lost. */
@@ -194,6 +197,7 @@ export function SettingsPage() {
         <div className="min-w-0">
           {active === "numbering" ? <NumberingPage /> : null}
           {active === "policies" ? <PoliciesPage /> : null}
+          {active === "loading-quotes" ? <LoadingQuotesPanel /> : null}
           {active === "profile" || active === "tax" || active === "bank" ? (
             company.isPending ? (
               <p className="text-sm text-muted-foreground">Loading…</p>
