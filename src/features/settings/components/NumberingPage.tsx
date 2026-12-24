@@ -23,9 +23,14 @@ const LABEL: Record<NumberedDocument, string> = {
   CREDIT_NOTE: "Credit notes",
   STOCK_MOVEMENT: "Stock movements",
   DELIVERY_CHALLAN: "Delivery challans",
+  STOCK_TRANSFER: "Stock transfers",
   INVOICE: "Invoices",
   RECEIPT: "Receipts",
+  OUTSOURCING_QUOTATION: "Outsourcing quotations",
 };
+
+/** The heading for a document type; a type this screen does not know yet shows its own name rather than nothing. */
+const labelOf = (type: NumberedDocument) => LABEL[type] ?? type.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 /** The look of each document number, and where it continues from (for example after moving from an old system). */
 export function NumberingPage() {
@@ -68,7 +73,7 @@ function NumberingRow({ numbering }: { numbering: Numbering }) {
     onSuccess: () => {
       setError(null);
       queryClient.invalidateQueries({ queryKey: settingsKeys.numbering });
-      toast.success(`${LABEL[numbering.documentType]} numbering saved`);
+      toast.success(`${labelOf(numbering.documentType)} numbering saved`);
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Could not save the numbering."),
   });
@@ -77,7 +82,7 @@ function NumberingRow({ numbering }: { numbering: Numbering }) {
   return (
     <section className="space-y-3 rounded-lg border border-border p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-medium">{LABEL[numbering.documentType]}</h2>
+        <h2 className="font-medium">{labelOf(numbering.documentType)}</h2>
         <span className="tabular text-xs text-muted-foreground">Next: {numbering.example}</span>
       </div>
       {error ? <Alert tone="error" title={error} /> : null}
