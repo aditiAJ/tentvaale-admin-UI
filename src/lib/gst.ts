@@ -23,3 +23,8 @@ export function gstOn(taxable: number, rate: number | null | undefined, companyS
   const cgst = Math.round((total / 2 + Number.EPSILON) * 100) / 100;
   return { intraState, cgst, sgst: Math.round((total - cgst) * 100) / 100, igst: 0, total };
 }
+
+/** What GST was charged on: the items after discounts and, on a quotation made under the current rule, the taxed charges too. */
+export function taxableTotal(tax: { taxableAmount: { amount: number | string }; taxableCharges?: { amount: number | string } | null }): number {
+  return Number(tax.taxableAmount.amount) + Number(tax.taxableCharges?.amount ?? 0);
+}

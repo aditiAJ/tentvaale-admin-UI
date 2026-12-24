@@ -1,5 +1,6 @@
 "use client";
 
+import { taxableTotal } from "@/lib/gst";
 import { Check, CalendarDays, Clock, ExternalLink, MapPin, Users, X } from "lucide-react";
 import type { QuotationLineView, QuotationPlan, QuotationStatus, QuotationVenue, QuotationView } from "@/features/quotations/types";
 import type { QuotationBucket } from "@/features/quotations/source";
@@ -193,6 +194,7 @@ export function StatusStepper({ status, wasSent = true }: { status: QuotationSta
 /** The original breakdown: every figure as a labelled cell in a grid, the total large. The totals are the backend's. */
 export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
   const tax = q.tax && q.tax.rate != null ? q.tax : null;
+  const taxedCharges = Boolean(tax?.chargesTaxed);
   const rows: { label: string; value: string; strong?: boolean; muted?: boolean }[] = [
     { label: "Items", value: formatMoney(q.subtotalAmount ?? q.totalAmount) },
     ...(q.bundleDiscounts ?? []).map((b) => ({ label: `${b.name} (${b.percent}% off)`, value: `− ${formatMoney(b.amount)}` })),
@@ -200,9 +202,12 @@ export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
     { label: "Transportation", value: isPositive(q.transportationCharge) ? formatMoney(q.transportationCharge) : "None", muted: !isPositive(q.transportationCharge) },
     { label: "Installation", value: isPositive(q.installationCharge) ? formatMoney(q.installationCharge) : "None", muted: !isPositive(q.installationCharge) },
     { label: discountLabel(q.discountType, q.discountPercent), value: isPositive(q.discountAmount) ? `− ${formatMoney(q.discountAmount)}` : "None", muted: !isPositive(q.discountAmount) },
+    // GST is charged on the repaint, delivery, transportation and installation too: the taxable amount is all of it. A
+    // quotation made before that kept the repaint charge outside the tax.
+    ...(isPositive(q.repaintAmount) && (taxedCharges || !tax) ? [{ label: "Repaint charges", value: formatMoney(q.repaintAmount) }] : []),
     ...(tax
       ? [
-          { label: "Taxable amount", value: formatMoney(tax.taxableAmount) },
+          { label: "Taxable amount", value: formatMoney({ ...tax.taxableAmount, amount: taxableTotal(tax) }) },
           ...(tax.intraState
             ? [
                 { label: `CGST (${(tax.rate ?? 0) / 2}%)`, value: formatMoney(tax.cgst) },
@@ -211,7 +216,7 @@ export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
             : [{ label: `IGST (${tax.rate}%)`, value: formatMoney(tax.igst) }]),
         ]
       : [{ label: "GST", value: "Not set", muted: true }]),
-    ...(isPositive(q.repaintAmount) ? [{ label: "Repaint charges (no GST)", value: formatMoney(q.repaintAmount) }] : []),
+    ...(isPositive(q.repaintAmount) && tax && !taxedCharges ? [{ label: "Repaint charges (no GST)", value: formatMoney(q.repaintAmount) }] : []),
     ...(q.roundOffAmount && Number(q.roundOffAmount.amount) !== 0
       ? [{
           label: "Round off",
@@ -221,7 +226,7 @@ export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
     { label: "Total", value: formatMoney(q.totalAmount), strong: true },
     q.depositWaiver?.waived
       ? { label: "Security deposit", value: `Waived (${formatMoney(q.depositWaiver.amount)})`, muted: true }
-      : { label: "Security deposit (refundable, no GST)", value: formatMoney(q.totalSecurityDeposit) },
+      : { label: "Security deposit (refundable, not taxed)", value: formatMoney(q.totalSecurityDeposit) },
     { label: "Valid until", value: formatEventDate(q.validUntil) },
   ];
   return (

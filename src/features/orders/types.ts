@@ -74,7 +74,7 @@ export interface OrderView {
   eventDate: string | null;
   status: OrderStatus;
   totalAmount: Money;
-  /** Repaint charges as quoted; no GST, so not part of the taxable amount. */
+  /** Repaint charges as quoted; GST is charged on them (not on an order made before that). */
   repaintAmount?: Money;
   securityDeposit: Money;
   sourceReference: string | null;

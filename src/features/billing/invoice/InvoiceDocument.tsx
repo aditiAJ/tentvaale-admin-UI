@@ -84,6 +84,10 @@ export interface InvoiceDoc {
     itemsTotal: number;
     rentalCharges: number;
     repaintCharges?: number | null;
+    /** GST was charged on the repaint, transportation and installation too; false on an older invoice, where they follow the tax. */
+    chargesTaxed?: boolean;
+    /** Everything GST was charged on: the rental, repaint, transportation and installation. */
+    taxableAmount?: number | null;
     taxRate: number | null;
     halfRate: number | null;
     intraState: boolean;
@@ -496,8 +500,13 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
                   </Text>
                 ) : null}
                 <Text style={[s.small, { marginTop: t.discounts > 0 ? 2 : 7 }]}>
-                  GST is charged on the rental charges only. {t.repaintCharges ? "Repaint charges, transportation" : "Transportation"}
-                  {t.securityDeposit > 0 ? ", installation and the refundable security deposit are" : " and installation are"} shown separately and carry no GST.
+                  {t.chargesTaxed
+                    ? `GST is charged on the rental charges, ${t.repaintCharges ? "repaint charges, " : ""}transportation and installation.${
+                        t.securityDeposit > 0 ? " The refundable security deposit is shown separately and carries no GST." : ""
+                      }`
+                    : `GST is charged on the rental charges only. ${t.repaintCharges ? "Repaint charges, transportation" : "Transportation"}${
+                        t.securityDeposit > 0 ? ", installation and the refundable security deposit are" : " and installation are"
+                      } shown separately and carry no GST.`}
                 </Text>
                 {(t.movedToCredit ?? 0) > 0 ? (
                   <Text style={[s.small, { marginTop: 2 }]}>
@@ -510,6 +519,14 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
             </View>
             <View style={s.summary}>
               <SummaryRow label="Rental Charges" value={money(t.rentalCharges)} strong />
+              {t.chargesTaxed ? (
+                <>
+                  {t.repaintCharges ? <SummaryRow label="Repaint Charges" value={money(t.repaintCharges)} /> : null}
+                  {t.transportationAndHandling > 0 ? <SummaryRow label="Transportation & Handling" value={money(t.transportationAndHandling)} /> : null}
+                  {t.installationAndDismantling > 0 ? <SummaryRow label="Installation & Dismantling" value={money(t.installationAndDismantling)} /> : null}
+                  <SummaryRow label="Taxable Amount" value={money(t.taxableAmount ?? t.rentalCharges)} strong />
+                </>
+              ) : null}
               {t.intraState ? (
                 <>
                   <SummaryRow label={`CGST @ ${t.halfRate ?? 0}%`} value={money(t.cgst)} />
@@ -518,15 +535,19 @@ export function InvoiceDocument({ doc }: { doc: InvoiceDoc }) {
               ) : (
                 <SummaryRow label={`IGST @ ${t.taxRate ?? 0}%`} value={money(t.igst)} />
               )}
-              {t.repaintCharges ? (
-                // Negative when repaint already invoiced was later waived: this invoice takes it back.
-                <SummaryRow
-                  label={t.repaintCharges < 0 ? "Less: Repaint Waived" : "Repaint Charges"}
-                  value={t.repaintCharges < 0 ? `− ${money(-t.repaintCharges)}` : money(t.repaintCharges)}
-                />
-              ) : null}
-              {t.transportationAndHandling > 0 ? <SummaryRow label="Transportation & Handling" value={money(t.transportationAndHandling)} /> : null}
-              {t.installationAndDismantling > 0 ? <SummaryRow label="Installation & Dismantling" value={money(t.installationAndDismantling)} /> : null}
+              {t.chargesTaxed ? null : (
+                <>
+                  {t.repaintCharges ? (
+                    // Negative when repaint already invoiced was later waived: this invoice takes it back.
+                    <SummaryRow
+                      label={t.repaintCharges < 0 ? "Less: Repaint Waived" : "Repaint Charges"}
+                      value={t.repaintCharges < 0 ? `− ${money(-t.repaintCharges)}` : money(t.repaintCharges)}
+                    />
+                  ) : null}
+                  {t.transportationAndHandling > 0 ? <SummaryRow label="Transportation & Handling" value={money(t.transportationAndHandling)} /> : null}
+                  {t.installationAndDismantling > 0 ? <SummaryRow label="Installation & Dismantling" value={money(t.installationAndDismantling)} /> : null}
+                </>
+              )}
               {t.securityDeposit > 0 ? <SummaryRow label="Refundable Security Deposit" value={money(t.securityDeposit)} /> : null}
               {t.roundOff ? <SummaryRow label="Round Off" value={`${t.roundOff > 0 ? "+" : "−"} ${money(Math.abs(t.roundOff))}`} /> : null}
               <View style={s.grand} wrap={false}>

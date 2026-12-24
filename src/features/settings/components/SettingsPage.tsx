@@ -465,7 +465,7 @@ function CompanyTabs({ initial, tab }: { initial: CompanyProfile; tab: "profile"
               </Field>
             </div>
             <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              GST is charged on the items after discounts. Delivery carries no GST, and the refundable security deposit is never taxed.
+              GST is charged on the items after discounts and also on the repaint, delivery, transportation and installation charges. The refundable security deposit is never taxed.
             </p>
           </Section>
         </>

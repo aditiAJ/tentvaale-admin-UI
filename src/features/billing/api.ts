@@ -140,8 +140,9 @@ export interface DocumentBody {
   lines?: { description: string; remark?: string; quantity: number; unit?: string; contents?: string; days: number; amount: number }[];
   itemsTotal?: number;
   discounts?: number;
-  /** Repaint charges: on top of the items, no GST (ADR-019). */
+  /** Repaint charges: on top of the items (ADR-019). GST is charged on them unless `tax.chargesTaxed` is false. */
   repaintCharges?: number;
+  /** Delivery, transportation and installation together. */
   delivery?: number;
   tax?: {
     rate: number;
@@ -151,6 +152,9 @@ export interface DocumentBody {
     igst: number;
     placeOfSupply: string | null;
     intraState: boolean;
+    /** GST was charged on the repaint and delivery too; false on an order made before that, where they came after the tax. */
+    chargesTaxed?: boolean;
+    taxableCharges?: number;
   };
   total?: number;
   securityDeposit?: number;

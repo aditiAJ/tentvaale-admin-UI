@@ -15,7 +15,7 @@ export const paintMoney = (amount: number) => formatMoney({ amount, currency: "I
 
 /** The words a customer is told wherever a repaint charge appears; the same sentence as the storefront's. */
 export function repaintMessage(rate: number): string {
-  return `Repaint charge ${paintMoney(rate).replace(/\.00$/, "")} per unit, only for units painted over from another colour.`;
+  return `Repaint charge ${paintMoney(rate).replace(/\.00$/, "")} per unit plus GST, only for units painted over from another colour.`;
 }
 
 /** The repaint charges of these lines together. */

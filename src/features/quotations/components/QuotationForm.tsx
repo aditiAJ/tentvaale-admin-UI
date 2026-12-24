@@ -51,7 +51,6 @@ import { ProductPickerPanel, pictureOf, type ChosenProduct } from "@/features/qu
 import { formatEventDate, formatTime } from "@/features/quotations/components/QuotationParts";
 import { FunctionsCard, type FunctionValues } from "@/features/quotations/components/FunctionsCard";
 import { useDateStock } from "@/features/quotations/useDateStock";
-import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 const schema = z.object({
   // The name is only what the dropdown shows; the customer is the id chosen there.
@@ -251,6 +250,16 @@ function stageNote(stage: string | undefined): string | null {
   }
 }
 
+/** A small caption over one field of a line, so every line says what its boxes are. */
+function LineField({ caption, className, children }: { caption: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn("space-y-1", className)}>
+      <span className="block text-xs font-medium text-muted-foreground">{caption}</span>
+      {children}
+    </div>
+  );
+}
+
 function EstimateRow({ label, amount }: { label: string; amount: number }) {
   return (
     <div className="flex justify-between gap-6">
@@ -400,7 +409,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
         },
   });
 
-  const { fields, append, remove, replace } = useFieldArray({ control, name: "lines" });
+  const { fields, prepend, remove, replace } = useFieldArray({ control, name: "lines" });
   const newSets = useFieldArray({ control, name: "newSets" });
   const [pickingSet, setPickingSet] = useState(false);
   const miniBundles = useQuery({
@@ -647,20 +656,22 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     watchedDiscountType === "PERCENT"
       ? Math.round(Math.max(itemsEstimate - bundleDiscounts, 0) * Math.min(watchedDiscount, 100)) / 100
       : watchedDiscount;
-  // GST is charged on the items after discounts; delivery, transportation and installation are added after it and carry none.
-  // Repaint charges are never discounted and carry no GST: they are added beside the tax.
+  // GST is charged on the items after discounts and also on the repaint, delivery, transportation and installation charges.
+  // Repaint charges are never discounted.
   const repaintEstimate = watchedLines.reduce((running, line) => running + repaintCharge(line), 0);
   const taxable = Math.max(itemsEstimate - bundleDiscounts - discountEstimate, 0);
   // An order keeps the GST rate and split it was confirmed with; anything else is quoted at the company's rate today.
   const orderTax = revision ? existing?.tax : undefined;
   const gstRate = orderTax?.rate != null ? orderTax.rate : company.data?.gstRate;
+  // Painting charged at dispatch beyond a colour plan stays on the order when it is edited (no discount, GST like the rest).
+  const keptRepaint = revision?.keptRepaint ?? 0;
+  const chargesEstimate = repaintEstimate + keptRepaint + watchedDelivery + watchedTransportation + watchedInstallation;
+  const taxableAll = taxable + chargesEstimate;
   const gst =
     orderTax?.rate != null
-      ? gstOn(taxable, orderTax.rate, "same", orderTax.intraState ? "same" : "other")
-      : gstOn(taxable, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
-  // Painting charged at dispatch beyond a colour plan stays on the order when it is edited (no discount, no GST).
-  const keptRepaint = revision?.keptRepaint ?? 0;
-  const calculatedPaise = Math.round((taxable + (gst?.total ?? 0) + repaintEstimate + keptRepaint + watchedDelivery + watchedTransportation + watchedInstallation) * 100);
+      ? gstOn(taxableAll, orderTax.rate, "same", orderTax.intraState ? "same" : "other")
+      : gstOn(taxableAll, company.data?.gstRate, company.data?.state, selectedCustomer?.state);
+  const calculatedPaise = Math.round((taxableAll + (gst?.total ?? 0)) * 100);
   const estimate = Math.round(calculatedPaise / 100);
   const roundOffEstimate = (estimate * 100 - calculatedPaise) / 100;
 
@@ -763,7 +774,11 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
    * chosen on it yet) makes way for them, so picking into a new quotation does not leave a blank first row.
    */
   const addChosen = (chosen: ChosenProduct[]) => {
-    const kept = getValues("lines").filter((line) => line.productId || line.oneTime);
+    const all = getValues("lines");
+    const kept = all.filter((line) => line.productId || line.oneTime);
+    // With no function chosen, they join the group now on top so they show there rather than after the other groups.
+    const top = kept[byFunction(kept, getValues("functions"))[0]];
+    const where = pickingFor ? { functionKey: pickingFor, section: "" } : { functionKey: top?.functionKey ?? "", section: top?.section ?? "" };
     const added = chosen.map(({ productId, variantId, quantity }) => {
       const product = productsById.get(productId);
       const variant = variantId ? product?.variants?.find((candidate) => candidate.id === variantId) : undefined;
@@ -773,10 +788,20 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
         variantId: variantId ?? "",
         quantity: String(quantity),
         unitRatePerDay: product ? String(quotedFor(product, variant)) : "0",
-        functionKey: pickingFor,
+        ...where,
       };
     });
-    replace([...kept, ...added]);
+    replace([...added, ...kept]);
+  };
+
+  /**
+   * A new line goes on top, where staff are looking, not at the bottom of a long list. Lines are shown by function then
+   * section, so it joins the group of the line now at the top; otherwise it would be placed after the other groups.
+   */
+  const addLine = () => {
+    const current = getValues("lines");
+    const top = current[byFunction(current, getValues("functions"))[0]];
+    prepend({ ...emptyLine(), functionKey: top?.functionKey ?? "", section: top?.section ?? "" });
   };
 
   /** Adds one set; a line nothing has been chosen on makes way, as when picking products. */
@@ -786,7 +811,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     const lines = getValues("lines");
     const kept = lines.filter((line) => line.productId || line.oneTime);
     if (kept.length !== lines.length) replace(kept);
-    newSets.append({ miniBundleId, sets: "1", rentalDays: "1", swaps: bundle.items.map(() => ""), functionKey: "" });
+    newSets.prepend({ miniBundleId, sets: "1", rentalDays: "1", swaps: bundle.items.map(() => ""), functionKey: "" });
     setPickingSet(false);
   };
 
@@ -1219,6 +1244,8 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
         </Alert>
       ) : null}
 
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>Customer</CardTitle>
@@ -1284,7 +1311,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           ) : null}
 
           {selectedCustomer ? (
-            <p className="text-xs text-muted-foreground sm:col-span-3">
+            <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">
               {selectedCustomer.email ? `${selectedCustomer.email} · ` : ""}
               {selectedCustomer.accountType === "EVENT_PLANNER" ? "Event planner" : "Customer"}
               {selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""} ·{" "}
@@ -1318,7 +1345,12 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
 
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-3">
-          <CardTitle>Lines</CardTitle>
+          <CardTitle>
+            Lines
+            <span className="ml-2 font-normal text-muted-foreground">
+              {fields.length + newSets.fields.length}
+            </span>
+          </CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
@@ -1348,7 +1380,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => append(emptyLine())}
+              onClick={addLine}
               disabled={saving}
             >
               <Plus />
@@ -1399,22 +1431,53 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           />
         ) : null}
 
+        {newSets.fields.length > 0 ? (
+          <CardContent className="space-y-3 border-t border-border">
+            {newSets.fields.map((field, index) => {
+              const values = watchedSets[index];
+              if (!values) return null;
+              return (
+                <div key={field.id} className="space-y-1.5">
+                {functions.length > 0 ? (
+                  <Select
+                    value={values.functionKey ?? ""}
+                    onChange={(event) => setValue(`newSets.${index}.functionKey`, event.target.value, { shouldDirty: true })}
+                    aria-label={`Function for new set ${index + 1}`}
+                    disabled={saving}
+                    className="h-8 w-auto text-xs"
+                  >
+                    <option value="">No function</option>
+                    {functions.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        For {option.name || "unnamed function"}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
+                <NewSetCard
+                  bundle={miniBundlesById.get(values.miniBundleId)}
+                  values={values}
+                  rate={setRate}
+                  disabled={saving}
+                  errors={{
+                    sets: errors.newSets?.[index]?.sets?.message,
+                    rentalDays: errors.newSets?.[index]?.rentalDays?.message,
+                  }}
+                  onChange={(next) => {
+                    setValue(`newSets.${index}`, next, { shouldDirty: true });
+                  }}
+                  onRemove={() => newSets.remove(index)}
+                  removable={fields.length + newSets.fields.length > 1}
+                  stock={<SetStockBadge parts={newSetStocks[index].map((part) => ({ name: part.name, stock: stockOf(part.key) }))} />}
+                />
+                </div>
+              );
+            })}
+          </CardContent>
+        ) : null}
+
         {fields.length > 0 ? (
-        <TableWrapper>
-          <Table>
-            <THead>
-              <tr>
-                <TH className="w-12">Sr</TH>
-                <TH>Product</TH>
-                <TH className="w-44 text-right">Qty</TH>
-                <TH className="w-28 text-right">Days</TH>
-                <TH className="w-32 text-right">Rate/day</TH>
-                <TH className="w-36 text-right">Line total</TH>
-                <TH className="w-56">Inventory</TH>
-                <TH className="w-9" aria-label="Remove" />
-              </tr>
-            </THead>
-            <TBody>
+          <div className="divide-y divide-border border-t border-border">
               {byFunction(watchedLines, functions).map((index, position, order) => {
                 const field = fields[index];
                 if (!field) return null;
@@ -1453,8 +1516,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                 return (
                   <Fragment key={field.id}>
                   {startsFunction ? (
-                    <tr className="border-t border-border bg-primary/5">
-                      <td colSpan={8} className="px-4 py-2">
+                    <div className="bg-primary/5 px-4 py-2.5">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="text-sm font-semibold">{fn ? fn.name || "Unnamed function" : "No function"}</span>
                           {fn ? (
@@ -1463,15 +1525,12 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                             </span>
                           ) : null}
                         </div>
-                      </td>
-                    </tr>
+                    </div>
                   ) : null}
                   {startsSection ? (
-                    <tr className="border-t border-border">
-                      <td colSpan={8} className="px-4 pt-2.5 pb-1 text-xs font-semibold tracking-wide text-primary uppercase">
-                        {section || "Other items"}
-                      </td>
-                    </tr>
+                    <div className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-primary uppercase">
+                      {section || "Other items"}
+                    </div>
                   ) : null}
                   {startsSet && setLine?.miniBundle ? (
                     <SavedSetHeader
@@ -1479,7 +1538,6 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                       discountPercent={setLine.bundleDiscountPercent ?? 0}
                       sets={Math.max(1, Math.round(Number(line?.quantity) / setLine.miniBundle.quantityPerSet))}
                       days={wholeNumber(String(line?.rentalDays)) ?? 1}
-                      columns={8}
                       disabled={saving}
                       removable={fields.length > members.length || newSets.fields.length > 0}
                       onSets={(sets) =>
@@ -1504,9 +1562,15 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                       }
                     />
                   ) : null}
-                  <TR>
-                    <TD className="tabular pt-4 align-top text-muted-foreground">{position + 1}</TD>
-                    <TD className="align-top">
+                  <div className="px-4 py-4">
+                    <div className="flex items-start gap-3">
+                      <span className="tabular mt-[1.625rem] flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
+                        {position + 1}
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-3">
+                        <div className="flex items-start gap-2">
+                          <LineField caption="Product" className="min-w-0 flex-1">
+
                       {setLine ? (
                         <p className="min-w-52 pt-1.5 text-sm">{setLine.productName}</p>
                       ) : line?.oneTime ? (
@@ -1666,6 +1730,144 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                           Charged {RATE_TYPE_LABEL[rateType]}
                         </p>
                       ) : null}
+                          </LineField>
+{setLine ? null : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="mt-5"
+                          // The last line is not removable: a quotation with none
+                          // is refused, so the form never offers that state.
+                          disabled={(fields.length === 1 && newSets.fields.length === 0) || saving}
+                          onClick={() => remove(index)}
+                          aria-label={`Remove line ${index + 1}`}
+                          title={
+                            fields.length === 1 && newSets.fields.length === 0
+                              ? "A quotation needs at least one line"
+                              : "Remove"
+                          }
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
+                        </div>
+                        <div className="flex flex-wrap items-start gap-x-3 gap-y-3">
+                          <LineField caption={areaLine ? "Area" : "Quantity"} className="w-44">
+
+                      {setLine ? (
+                        <p className="tabular pt-2 text-sm">
+                          {line?.quantity} {rateType ? <span className="text-xs text-muted-foreground">{unitLabel(rateType)}</span> : null}
+                          <span className="block text-xs text-muted-foreground">{setLine.miniBundle?.quantityPerSet} per set</span>
+                        </p>
+                      ) : (
+                      <div className="flex w-full flex-col gap-1.5">
+                        {areaLine ? (
+                          // Two sides for the floor; the area below follows them, and they follow a typed area.
+                          <div className="flex w-full items-center gap-1.5">
+                            <Input
+                              value={boxes.length}
+                              onChange={(event) => changeSide(field.id, index, boxes, "length", event.target.value)}
+                              aria-label={`Length in feet for line ${index + 1}`}
+                              placeholder="Length"
+                              inputMode="decimal"
+                              disabled={saving}
+                              className="tabular min-w-0 text-right"
+                            />
+                            <span aria-hidden="true" className="text-muted-foreground">×</span>
+                            <Input
+                              value={boxes.width}
+                              onChange={(event) => changeSide(field.id, index, boxes, "width", event.target.value)}
+                              aria-label={`Width in feet for line ${index + 1}`}
+                              placeholder="Width"
+                              inputMode="decimal"
+                              disabled={saving}
+                              className="tabular min-w-0 text-right"
+                            />
+                          </div>
+                        ) : null}
+                        <div className="relative w-full">
+                          <Input
+                            {...register(`lines.${index}.quantity`, {
+                              onChange: (event) => {
+                                if (areaLine) followArea(field.id, event.target.value);
+                                followPlan(index, event.target.value);
+                              },
+                            })}
+                            aria-label={areaLine ? `Area for line ${index + 1}` : `Quantity for line ${index + 1}`}
+                            aria-invalid={Boolean(rowErrors?.quantity)}
+                            inputMode="numeric"
+                            disabled={saving}
+                            className={cn("tabular w-full text-right", rateType && "pr-10")}
+                          />
+                          {rateType ? (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground opacity-50"
+                            >
+                              {unitLabel(rateType)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                      )}
+                      {rowErrors?.quantity ? (
+                        <p className="mt-1 text-xs text-destructive">{rowErrors.quantity.message}</p>
+                      ) : null}
+                          </LineField>
+                          <LineField caption="Days" className="w-20">
+
+                      {setLine ? (
+                        <p className="tabular pt-2 text-sm">{line?.rentalDays}</p>
+                      ) : (
+                        <Input
+                          {...register(`lines.${index}.rentalDays`)}
+                          aria-label={`Rental days for line ${index + 1}`}
+                          aria-invalid={Boolean(rowErrors?.rentalDays)}
+                          inputMode="numeric"
+                          disabled={saving}
+                          className="tabular w-full text-right"
+                        />
+                      )}
+                      {rowErrors?.rentalDays ? (
+                        <p className="mt-1 text-xs text-destructive">
+                          {rowErrors.rentalDays.message}
+                        </p>
+                      ) : null}
+                          </LineField>
+                          <LineField caption="Rate" className="w-28">
+
+                      <Input
+                        {...register(`lines.${index}.unitRatePerDay`, {
+                          onChange: () => setValue(`lines.${index}.rateOverride`, true),
+                        })}
+                        aria-label={`Rate per day for line ${index + 1}`}
+                        aria-invalid={Boolean(rowErrors?.unitRatePerDay)}
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        disabled={saving || !(line?.productId || line?.oneTime)}
+                        className="tabular w-full text-right"
+                      />
+                      {rowErrors?.unitRatePerDay ? (
+                        <p className="mt-1 text-xs text-destructive">{rowErrors.unitRatePerDay.message}</p>
+                      ) : null}
+                      {rate !== null && rateType ? (
+                        <span className="block text-xs text-muted-foreground">{ratePerDayLabel(rateType)}</span>
+                      ) : null}
+                          </LineField>
+                          <LineField caption="Line total" className="min-w-28">
+                            <div className="tabular pt-1.5 text-sm font-medium">
+{priced !== null ? formatMoney({ amount: priced, currency: "INR" }) : "—"}
+                      {repaint > 0 ? <span className="block text-xs whitespace-nowrap text-muted-foreground">+ {paintMoney(repaint)} repaint</span> : null}
+                            </div>
+                          </LineField>
+                          {lineStocks[index].checkable || lineStocks[index].oneTime ? (
+                            <div className="ml-auto max-w-xs pt-5">
+                              <InventoryChip stock={lineStocks[index]} />
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="space-y-2">
                       {!setLine && line?.productId && productsById.get(line.productId)?.hasVariants ? (
                         <>
                           <Select
@@ -1682,7 +1884,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                             aria-label={`Variant for line ${index + 1}`}
                             aria-invalid={Boolean(rowErrors?.variantId)}
                             disabled={saving}
-                            className="mt-1.5 min-w-52"
+                            className="w-full md:max-w-sm"
                           >
                             <option value="">Choose a variant</option>
                             {/* An inactive variant cannot be priced, and a "Standard" with no stock beside real variants is
@@ -1715,7 +1917,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                                 aria-label={`Colour for line ${index + 1}`}
                                 aria-invalid={Boolean(rowErrors?.colourId)}
                                 disabled={saving}
-                                className="mt-1.5 min-w-52"
+                                className="w-full md:max-w-sm"
                               >
                                 <option value="">{paint.required ? "Choose a colour" : "No repaint (as quoted)"}</option>
                                 {paint.colours.map((colour) => (
@@ -1727,7 +1929,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                             )}
                           />
                           {rowErrors?.colourId ? <p className="mt-1 text-xs text-destructive">{rowErrors.colourId.message}</p> : null}
-                          {paint.rate !== null ? <p className="mt-1 max-w-72 text-xs text-muted-foreground">{repaintMessage(paint.rate)}</p> : null}
+                          {paint.rate !== null ? <p className="max-w-prose text-xs text-muted-foreground">{repaintMessage(paint.rate)}</p> : null}
                           {line?.colourId ? (
                             <PaintPlanEditor
                               label={`line ${position + 1}`}
@@ -1746,244 +1948,66 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                           ) : null}
                         </>
                       ) : null}
-                      <Input
-                        {...register(`lines.${index}.remark`)}
-                        placeholder="Purpose or remark (optional)"
-                        aria-label={`Purpose or remark for line ${index + 1}`}
-                        aria-invalid={Boolean(rowErrors?.remark)}
-                        maxLength={300}
-                        disabled={saving}
-                        className="mt-1.5 h-8 text-xs"
-                      />
-                      {functions.length > 0 ? (
-                        <Select
-                          value={line?.functionKey ?? ""}
-                          onChange={(event) =>
-                            // A Mini Bundle's sets stay together, so they move to a function together.
-                            (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
-                              setValue(`lines.${member}.functionKey`, event.target.value, { shouldDirty: true }),
-                            )
-                          }
-                          aria-label={`Function for line ${position + 1}`}
+                      <div className={cn("grid gap-2 sm:grid-cols-2", functions.length > 0 && "lg:grid-cols-3")}>
+                        <Input
+                          {...register(`lines.${index}.remark`)}
+                          placeholder="Remark (optional)"
+                          aria-label={`Purpose or remark for line ${index + 1}`}
+                          aria-invalid={Boolean(rowErrors?.remark)}
+                          maxLength={300}
                           disabled={saving}
-                          className="mt-1.5 h-8 text-xs"
-                        >
-                          <option value="">No function</option>
-                          {functions.map((option) => (
-                            <option key={option.key} value={option.key}>
-                              For {option.name || "unnamed function"}
-                              {option.date ? ` (${formatEventDate(option.date)})` : ""}
-                            </option>
-                          ))}
-                        </Select>
-                      ) : null}
-                      {/* Picked from the list, or typed as a new name; a pick is what moves the line to its group. */}
-                      <div className="mt-1.5">
-                        <Combobox
-                          value={line?.section ?? ""}
-                          options={sectionOptions}
-                          placeholder="Section (optional)"
-                          aria-label={`Section for line ${position + 1}`}
-                          aria-invalid={Boolean(rowErrors?.section)}
-                          disabled={saving}
-                          onChange={(next) => {
-                            const name = next.trim();
-                            if (name === (line?.section ?? "")) return;
-                            // A Mini Bundle's sets stay together, so they move to a section together.
-                            (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
-                              setValue(`lines.${member}.section`, name, { shouldDirty: true, shouldValidate: true }),
-                            );
-                          }}
                         />
+                        {functions.length > 0 ? (
+                          <Select
+                            value={line?.functionKey ?? ""}
+                            onChange={(event) =>
+                              // A Mini Bundle's sets stay together, so they move to a function together.
+                              (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
+                                setValue(`lines.${member}.functionKey`, event.target.value, { shouldDirty: true }),
+                              )
+                            }
+                            aria-label={`Function for line ${position + 1}`}
+                            disabled={saving}
+                          >
+                            <option value="">No function</option>
+                            {functions.map((option) => (
+                              <option key={option.key} value={option.key}>
+                                For {option.name || "unnamed function"}
+                                {option.date ? ` (${formatEventDate(option.date)})` : ""}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : null}
+                        {/* Picked from the list, or typed as a new name; a pick is what moves the line to its group. */}
+                        <div>
+                          <Combobox
+                            value={line?.section ?? ""}
+                            options={sectionOptions}
+                            placeholder="Section (optional)"
+                            aria-label={`Section for line ${position + 1}`}
+                            aria-invalid={Boolean(rowErrors?.section)}
+                            disabled={saving}
+                            onChange={(next) => {
+                              const name = next.trim();
+                              if (name === (line?.section ?? "")) return;
+                              // A Mini Bundle's sets stay together, so they move to a section together.
+                              (groupId !== null ? membersOf(groupId) : [index]).forEach((member) =>
+                                setValue(`lines.${member}.section`, name, { shouldDirty: true, shouldValidate: true }),
+                              );
+                            }}
+                          />
+                        </div>
                       </div>
                       {rowErrors?.section ? <p className="mt-1 text-xs text-destructive">{rowErrors.section.message}</p> : null}
                       {rowErrors?.remark ? <p className="mt-1 text-xs text-destructive">{rowErrors.remark.message}</p> : null}
-                    </TD>
-
-                    <TD className="align-top">
-                      {setLine ? (
-                        <p className="tabular pt-1.5 text-right text-sm">
-                          {line?.quantity} {rateType ? <span className="text-xs text-muted-foreground">{unitLabel(rateType)}</span> : null}
-                          <span className="block text-xs text-muted-foreground">{setLine.miniBundle?.quantityPerSet} per set</span>
-                        </p>
-                      ) : (
-                      <div className="ml-auto flex w-44 flex-col items-end gap-1.5">
-                        {areaLine ? (
-                          // Two sides for the floor; the area below follows them, and they follow a typed area.
-                          <div className="flex w-full items-center gap-1.5">
-                            <Input
-                              value={boxes.length}
-                              onChange={(event) => changeSide(field.id, index, boxes, "length", event.target.value)}
-                              aria-label={`Length in feet for line ${index + 1}`}
-                              placeholder="Length"
-                              inputMode="decimal"
-                              disabled={saving}
-                              className="tabular min-w-0 text-right"
-                            />
-                            <span aria-hidden="true" className="text-muted-foreground">×</span>
-                            <Input
-                              value={boxes.width}
-                              onChange={(event) => changeSide(field.id, index, boxes, "width", event.target.value)}
-                              aria-label={`Width in feet for line ${index + 1}`}
-                              placeholder="Width"
-                              inputMode="decimal"
-                              disabled={saving}
-                              className="tabular min-w-0 text-right"
-                            />
-                          </div>
-                        ) : null}
-                        <div className={cn("relative", areaLine ? "w-full" : "w-24")}>
-                          <Input
-                            {...register(`lines.${index}.quantity`, {
-                              onChange: (event) => {
-                                if (areaLine) followArea(field.id, event.target.value);
-                                followPlan(index, event.target.value);
-                              },
-                            })}
-                            aria-label={areaLine ? `Area for line ${index + 1}` : `Quantity for line ${index + 1}`}
-                            aria-invalid={Boolean(rowErrors?.quantity)}
-                            inputMode="numeric"
-                            disabled={saving}
-                            className={cn("tabular w-full text-right", rateType && "pr-10")}
-                          />
-                          {rateType ? (
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground opacity-50"
-                            >
-                              {unitLabel(rateType)}
-                            </span>
-                          ) : null}
                         </div>
                       </div>
-                      )}
-                      {rowErrors?.quantity ? (
-                        <p className="mt-1 text-xs text-destructive">{rowErrors.quantity.message}</p>
-                      ) : null}
-                    </TD>
-
-                    <TD className="align-top">
-                      {setLine ? (
-                        <p className="tabular pt-1.5 text-right text-sm">{line?.rentalDays}</p>
-                      ) : (
-                        <Input
-                          {...register(`lines.${index}.rentalDays`)}
-                          aria-label={`Rental days for line ${index + 1}`}
-                          aria-invalid={Boolean(rowErrors?.rentalDays)}
-                          inputMode="numeric"
-                          disabled={saving}
-                          className="tabular ml-auto w-20 text-right"
-                        />
-                      )}
-                      {rowErrors?.rentalDays ? (
-                        <p className="mt-1 text-xs text-destructive">
-                          {rowErrors.rentalDays.message}
-                        </p>
-                      ) : null}
-                    </TD>
-
-                    <TD className="align-top">
-                      <Input
-                        {...register(`lines.${index}.unitRatePerDay`, {
-                          onChange: () => setValue(`lines.${index}.rateOverride`, true),
-                        })}
-                        aria-label={`Rate per day for line ${index + 1}`}
-                        aria-invalid={Boolean(rowErrors?.unitRatePerDay)}
-                        inputMode="decimal"
-                        placeholder="0.00"
-                        disabled={saving || !(line?.productId || line?.oneTime)}
-                        className="tabular ml-auto w-28 text-right"
-                      />
-                      {rowErrors?.unitRatePerDay ? (
-                        <p className="mt-1 text-xs text-destructive">{rowErrors.unitRatePerDay.message}</p>
-                      ) : null}
-                      {rate !== null && rateType ? (
-                        <span className="block text-xs text-muted-foreground">{ratePerDayLabel(rateType)}</span>
-                      ) : null}
-                    </TD>
-
-                    <TD className="tabular text-right align-top">
-                      {priced !== null ? formatMoney({ amount: priced, currency: "INR" }) : "—"}
-                      {repaint > 0 ? <span className="block text-xs text-muted-foreground">+ {paintMoney(repaint)} repaint</span> : null}
-                    </TD>
-
-                    <TD className="pt-3.5 align-top">
-                      <InventoryChip stock={lineStocks[index]} />
-                    </TD>
-
-                    <TD className="align-top">
-                      {setLine ? null : (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          // The last line is not removable: a quotation with none
-                          // is refused, so the form never offers that state.
-                          disabled={(fields.length === 1 && newSets.fields.length === 0) || saving}
-                          onClick={() => remove(index)}
-                          aria-label={`Remove line ${index + 1}`}
-                          title={
-                            fields.length === 1 && newSets.fields.length === 0
-                              ? "A quotation needs at least one line"
-                              : "Remove"
-                          }
-                        >
-                          <Trash2 />
-                        </Button>
-                      )}
-                    </TD>
-                  </TR>
+                    </div>
+                  </div>
                   </Fragment>
                 );
               })}
-            </TBody>
-          </Table>
-        </TableWrapper>
-        ) : null}
-
-        {newSets.fields.length > 0 ? (
-          <CardContent className="space-y-3 border-t border-border">
-            {newSets.fields.map((field, index) => {
-              const values = watchedSets[index];
-              if (!values) return null;
-              return (
-                <div key={field.id} className="space-y-1.5">
-                {functions.length > 0 ? (
-                  <Select
-                    value={values.functionKey ?? ""}
-                    onChange={(event) => setValue(`newSets.${index}.functionKey`, event.target.value, { shouldDirty: true })}
-                    aria-label={`Function for new set ${index + 1}`}
-                    disabled={saving}
-                    className="h-8 w-auto text-xs"
-                  >
-                    <option value="">No function</option>
-                    {functions.map((option) => (
-                      <option key={option.key} value={option.key}>
-                        For {option.name || "unnamed function"}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                <NewSetCard
-                  bundle={miniBundlesById.get(values.miniBundleId)}
-                  values={values}
-                  rate={setRate}
-                  disabled={saving}
-                  errors={{
-                    sets: errors.newSets?.[index]?.sets?.message,
-                    rentalDays: errors.newSets?.[index]?.rentalDays?.message,
-                  }}
-                  onChange={(next) => {
-                    setValue(`newSets.${index}`, next, { shouldDirty: true });
-                  }}
-                  onRemove={() => newSets.remove(index)}
-                  removable={fields.length + newSets.fields.length > 1}
-                  stock={<SetStockBadge parts={newSetStocks[index].map((part) => ({ name: part.name, stock: stockOf(part.key) }))} />}
-                />
-                </div>
-              );
-            })}
-          </CardContent>
+          </div>
         ) : null}
 
         <StockSummary stocks={[...lineStocks, ...newSetStocks.flat().map((part) => stockOf(part.key))]} dateLabel={watchedEventDate ? formatEventDate(watchedEventDate) : undefined} />
@@ -1993,14 +2017,20 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
             <Alert tone="error" title={linesError} />
           </CardContent>
         ) : null}
-
-        <CardContent className="flex flex-wrap items-start gap-4 border-t border-border">
+      </Card>
+        </div>
+        <aside className="space-y-4 xl:self-stretch">
+          <Card>
+            <CardHeader>
+              <CardTitle>Charges &amp; discount</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-4">
           <Field
             label="Security deposit"
+            className="col-span-2"
             required
             error={errors.securityDeposit?.message}
             hint={revision ? "Stays as confirmed." : "INR. 0 if none."}
-            className="min-w-40 flex-1"
           >
             {(props) => (
               <Input
@@ -2017,8 +2047,6 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           <Field
             label="Delivery charge"
             error={errors.deliveryCharge?.message}
-            hint="INR. Blank if none."
-            className="min-w-40 flex-1"
           >
             {(props) => (
               <Input
@@ -2034,8 +2062,6 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           <Field
             label="Transportation charge"
             error={errors.transportationCharge?.message}
-            hint="INR. Blank if none."
-            className="min-w-40 flex-1"
           >
             {(props) => (
               <Input
@@ -2050,9 +2076,8 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           </Field>
           <Field
             label="Installation charge"
+            className="col-span-2"
             error={errors.installationCharge?.message}
-            hint="INR. Blank if none."
-            className="min-w-40 flex-1"
           >
             {(props) => (
               <Input
@@ -2073,7 +2098,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                 ? "% off items after bundle discounts. Blank if none."
                 : "Flat amount off, INR. Blank if none."
             }
-            className="min-w-56 flex-[1.4]"
+            className="col-span-2"
           >
             {(props) => (
               <div className="flex gap-2">
@@ -2109,8 +2134,20 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
               </div>
             )}
           </Field>
-          <div className="mt-6 min-w-56 shrink-0 space-y-0.5 rounded-lg border border-border bg-muted/40 px-4 py-2 text-xs">
-            <EstimateRow label="Taxable amount" amount={taxable} />
+            </CardContent>
+          </Card>
+          <Card className="xl:sticky xl:top-4">
+            <CardHeader>
+              <CardTitle>Estimate</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 text-sm">
+            <EstimateRow label="Items after discounts" amount={taxable} />
+            {repaintEstimate > 0 ? <EstimateRow label="Repaint charges (no discount)" amount={repaintEstimate} /> : null}
+            {keptRepaint > 0 ? <EstimateRow label="Extra painting already charged" amount={keptRepaint} /> : null}
+            {watchedDelivery + watchedTransportation + watchedInstallation > 0 ? (
+              <EstimateRow label="Delivery, transportation & installation" amount={watchedDelivery + watchedTransportation + watchedInstallation} />
+            ) : null}
+            <EstimateRow label="Taxable amount" amount={taxableAll} />
             {gst ? (
               gst.intraState ? (
                 <>
@@ -2131,19 +2168,19 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                       : "Choose a customer for GST"}
               </p>
             )}
-            {repaintEstimate > 0 ? <EstimateRow label="Repaint charges (no discount, no GST)" amount={repaintEstimate} /> : null}
-            {keptRepaint > 0 ? <EstimateRow label="Extra painting already charged (no GST)" amount={keptRepaint} /> : null}
-            {watchedDelivery + watchedTransportation + watchedInstallation > 0 ? (
-              <EstimateRow label="Delivery & installation (no GST)" amount={watchedDelivery + watchedTransportation + watchedInstallation} />
-            ) : null}
             {roundOffEstimate !== 0 ? <EstimateRow label="Round off" amount={roundOffEstimate} /> : null}
-            <div className="flex items-baseline justify-between gap-6 border-t border-border pt-1">
+            <div className="flex items-baseline justify-between gap-6 border-t border-border pt-2">
               <span className="text-muted-foreground">Estimated total</span>
-              <span className="tabular text-lg font-semibold">{formatMoney({ amount: estimate, currency: "INR" })}</span>
+              <span className="tabular text-xl font-semibold">{formatMoney({ amount: estimate, currency: "INR" })}</span>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+              <Button type="submit" className="mt-3 w-full" disabled={saving || uploading > 0}>
+                {saving ? <Loader2 className="animate-spin" /> : null}
+                {revision ? "Save changes to the order" : existing ? "Save changes" : "Create quotation"}
+              </Button>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
     </form>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { NO_COLOUR } from "@/features/inventory/api/repaints";
@@ -83,6 +84,8 @@ export function PaintPlanEditor({
   onToggle: (on: boolean) => void;
   onChange: (plan: PlanValue) => void;
 }) {
+  // A plan that is on shows as one line; the full list opens on Edit plan.
+  const [open, setOpen] = useState(false);
   const asked = colours.find((colour) => colour.id === colourId);
   if (!asked) return null;
   const freeOf = (id: string) => stock?.colours.find((colour) => String(colour.colourId) === id)?.free;
@@ -101,7 +104,11 @@ export function PaintPlanEditor({
           checked={on}
           disabled={disabled || (locked && on)}
           title={locked && on ? "A saved plan can be changed, not taken off" : undefined}
-          onChange={(event) => onToggle(event.target.checked)}
+          onChange={(event) => {
+            onToggle(event.target.checked);
+            // Switching it on opens the list, so the units can be typed straight away.
+            if (event.target.checked) setOpen(true);
+          }}
           aria-label={`Plan the colours for ${label}`}
         />
         Plan the colours
@@ -121,7 +128,20 @@ export function PaintPlanEditor({
               <AlertTriangle className="mt-px size-3 shrink-0" /> Only {sameFree} {asked.name} are free on these days.
             </p>
           ) : null}
-          {others.map((colour) => {
+          {!open ? (
+            <p className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span className="text-muted-foreground">
+                {painted > 0
+                  ? `${painted} painted over (${others.filter((colour) => units(plan[colour.id])).map((colour) => `${units(plan[colour.id])} from ${colour.name}`).join(", ")})`
+                  : "Nothing painted over"}
+                {rate !== null && painted > 0 ? ` · charge ${paintMoney(rate * painted)}` : ""}
+              </span>
+              <button type="button" onClick={() => setOpen(true)} className="font-medium text-primary hover:underline">
+                Edit plan
+              </button>
+            </p>
+          ) : null}
+          {open ? others.map((colour) => {
             const free = freeOf(colour.id);
             const typed = units(plan[colour.id]);
             return (
@@ -141,13 +161,20 @@ export function PaintPlanEditor({
                 />
               </div>
             );
-          })}
+          }) : null}
           {painted > quantity ? <p className="text-destructive">The plan paints over {painted}, but the line has {quantity}.</p> : null}
-          <p className="border-t border-border pt-1.5 text-muted-foreground">
+          {open ? (
+          <p className="flex items-center justify-between gap-2 border-t border-border pt-1.5 text-muted-foreground">
+            <span>
             To paint: <strong className="tabular text-foreground">{painted}</strong>
             {rate !== null ? <> · charge {paintMoney(rate * painted)}</> : null}
             {stock && !stock.dated ? " · add an event date to see free units" : null}
+            </span>
+            <button type="button" onClick={() => setOpen(false)} className="font-medium text-primary hover:underline">
+              Done
+            </button>
           </p>
+          ) : null}
         </>
       )}
     </div>

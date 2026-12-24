@@ -134,7 +134,9 @@ export async function buildQuotationDoc(
     discountLabel: discountLabel(q.discountType, q.discountPercent),
     repaint: amount(q.repaintAmount),
     roundOff: amount(q.roundOffAmount),
-    taxable: tax ? amount(tax.taxableAmount) : null,
+    // Everything GST was charged on: the items after discounts and, on a quotation made under the current rule, the charges.
+    taxable: tax ? amount(tax.taxableAmount) + amount(tax.taxableCharges) : null,
+    chargesTaxed: Boolean(tax?.chargesTaxed),
     taxes: !tax
       ? []
       : tax.intraState

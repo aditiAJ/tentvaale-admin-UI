@@ -102,8 +102,10 @@ export interface QuotationDoc {
   discount: number;
   /** "Discount (10%)" for a percentage discount, "Discount" for a flat one. */
   discountLabel?: string;
-  /** Repaint charges together: on top of the items, never discounted, no GST. */
+  /** Repaint charges together: on top of the items and never discounted. GST is charged on them unless `chargesTaxed` is false. */
   repaint?: number;
+  /** GST was charged on the repaint, delivery, transportation and installation too; false on a quotation made before that. */
+  chargesTaxed?: boolean;
   /** What made the total a whole rupee, already inside it; may be negative. */
   roundOff?: number;
   taxable: number | null;
@@ -644,7 +646,9 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
 
   // The collection pages are part of the document whenever any item has a picture on record, loaded or not. An item
   // with no picture shows as a compact tile (code, name, quantity), not as a placeholder picture.
-  const imageLines = functions.some((f) => f.lines.some((l) => l.image));
+  // When the set-up by section pages carry the pictures, this by-category collection would show each product twice, so
+  // it is left out; a quotation with no sections keeps it, as its only pictures.
+  const imageLines = !hasSections && functions.some((f) => f.lines.some((l) => l.image));
   const pictureOf = (l: DocLine) => (l.image ? (doc.images[l.image] ?? null) : null);
 
   return (
@@ -730,6 +734,16 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                 <Row key={d.label} s={s} label={d.label} value={`− ${number(d.amount)}`} />
               ))}
               {doc.discount > 0 ? <Row s={s} label={doc.discountLabel ?? "Discount"} value={`− ${number(doc.discount)}`} /> : null}
+              {/* GST is charged on the repaint, delivery, transportation and installation too, so they come before the taxable
+                  amount; a quotation made before that has them after the tax. */}
+              {doc.chargesTaxed ? (
+                <>
+                  {doc.repaint ? <Row s={s} label="Repaint Charges" value={number(doc.repaint)} /> : null}
+                  {doc.delivery > 0 ? <Row s={s} label="Delivery" value={number(doc.delivery)} /> : null}
+                  {doc.transportation > 0 ? <Row s={s} label="Transportation" value={number(doc.transportation)} /> : null}
+                  {doc.installation > 0 ? <Row s={s} label="Installation" value={number(doc.installation)} /> : null}
+                </>
+              ) : null}
               {doc.taxable != null ? (
                 <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 4, paddingTop: 4 }}>
                   <Row s={s} label="Taxable Amount" value={number(doc.taxable)} />
@@ -738,10 +752,14 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
               {doc.taxes.map((t) => (
                 <Row key={t.label} s={s} label={t.label} value={number(t.amount)} />
               ))}
-              {doc.repaint ? <Row s={s} label="Repaint Charges (no GST)" value={number(doc.repaint)} /> : null}
-              {doc.delivery > 0 ? <Row s={s} label="Delivery" value={number(doc.delivery)} /> : null}
-              {doc.transportation > 0 ? <Row s={s} label="Transportation" value={number(doc.transportation)} /> : null}
-              {doc.installation > 0 ? <Row s={s} label="Installation" value={number(doc.installation)} /> : null}
+              {doc.chargesTaxed ? null : (
+                <>
+                  {doc.repaint ? <Row s={s} label="Repaint Charges (no GST)" value={number(doc.repaint)} /> : null}
+                  {doc.delivery > 0 ? <Row s={s} label="Delivery" value={number(doc.delivery)} /> : null}
+                  {doc.transportation > 0 ? <Row s={s} label="Transportation" value={number(doc.transportation)} /> : null}
+                  {doc.installation > 0 ? <Row s={s} label="Installation" value={number(doc.installation)} /> : null}
+                </>
+              )}
               {doc.roundOff ? <Row s={s} label="Round Off" value={`${doc.roundOff > 0 ? "+" : "−"} ${number(Math.abs(doc.roundOff))}`} /> : null}
               <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 4, paddingTop: 4 }}>
                 <Row s={s} label={doc.deposit.label} value={number(doc.deposit.amount)} />
@@ -1031,16 +1049,28 @@ export function QuotationDocument({ doc, theme }: { doc: QuotationDoc; theme: Do
                     <Row key={`${d.label}-${i}`} s={s} label={d.label} value={`− ${rupees(d.amount)}`} />
                   ))}
                   {doc.discount > 0 ? <Row s={s} label={doc.discountLabel ?? "Discount"} value={`− ${rupees(doc.discount)}`} /> : null}
-                  {doc.taxable != null && (doc.discount > 0 || doc.bundleDiscounts.length > 0) ? (
+                  {doc.chargesTaxed ? (
+                    <>
+                      {doc.repaint ? <Row s={s} label="Repaint Charges" value={rupees(doc.repaint)} /> : null}
+                      {doc.delivery > 0 ? <Row s={s} label="Delivery" value={rupees(doc.delivery)} /> : null}
+                      {doc.transportation > 0 ? <Row s={s} label="Transportation" value={rupees(doc.transportation)} /> : null}
+                      {doc.installation > 0 ? <Row s={s} label="Installation" value={rupees(doc.installation)} /> : null}
+                    </>
+                  ) : null}
+                  {doc.taxable != null && (doc.chargesTaxed || doc.discount > 0 || doc.bundleDiscounts.length > 0) ? (
                     <Row s={s} label="Taxable Amount" value={rupees(doc.taxable)} />
                   ) : null}
                   {doc.taxes.map((t) => (
                     <Row key={t.label} s={s} label={t.label} value={rupees(t.amount)} />
                   ))}
-                  {doc.repaint ? <Row s={s} label="Repaint Charges (no GST)" value={rupees(doc.repaint)} /> : null}
-                  {doc.delivery > 0 ? <Row s={s} label="Delivery" value={rupees(doc.delivery)} /> : null}
-                  {doc.transportation > 0 ? <Row s={s} label="Transportation" value={rupees(doc.transportation)} /> : null}
-                  {doc.installation > 0 ? <Row s={s} label="Installation" value={rupees(doc.installation)} /> : null}
+                  {doc.chargesTaxed ? null : (
+                    <>
+                      {doc.repaint ? <Row s={s} label="Repaint Charges (no GST)" value={rupees(doc.repaint)} /> : null}
+                      {doc.delivery > 0 ? <Row s={s} label="Delivery" value={rupees(doc.delivery)} /> : null}
+                      {doc.transportation > 0 ? <Row s={s} label="Transportation" value={rupees(doc.transportation)} /> : null}
+                      {doc.installation > 0 ? <Row s={s} label="Installation" value={rupees(doc.installation)} /> : null}
+                    </>
+                  )}
                   {doc.roundOff ? <Row s={s} label="Round Off" value={`${doc.roundOff > 0 ? "+" : "−"} ${rupees(Math.abs(doc.roundOff))}`} /> : null}
                 </View>
                 <View style={{ flexDirection: "row", marginTop: 6, borderWidth: 1, borderColor: c.gold }}>

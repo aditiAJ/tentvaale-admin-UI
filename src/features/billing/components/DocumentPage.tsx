@@ -158,12 +158,22 @@ export function DocumentPage({ documentId }: { documentId: string }) {
           <dl className="ml-auto w-72 space-y-1">
             <Row label="Items" value={inr(b.itemsTotal)} show={b.itemsTotal != null} />
             <Row label="Discounts" value={`− ${inr(b.discounts)}`} show={!!b.discounts} />
-            <Row label="Taxable amount" value={inr(b.tax?.taxableAmount)} show={!!b.tax} />
+            {b.tax?.chargesTaxed ? (
+              <>
+                <Row label="Repaint charges" value={inr(b.repaintCharges)} show={!!b.repaintCharges} />
+                <Row label="Delivery, transportation & installation" value={inr(b.delivery)} show={!!b.delivery} />
+              </>
+            ) : null}
+            <Row label="Taxable amount" value={inr((b.tax?.taxableAmount ?? 0) + (b.tax?.taxableCharges ?? 0))} show={!!b.tax} />
             <Row label={`CGST (${b.tax ? b.tax.rate / 2 : 0}%)`} value={inr(b.tax?.cgst)} show={!!b.tax && b.tax.intraState} />
             <Row label={`SGST (${b.tax ? b.tax.rate / 2 : 0}%)`} value={inr(b.tax?.sgst)} show={!!b.tax && b.tax.intraState} />
             <Row label={`IGST (${b.tax?.rate ?? 0}%)`} value={inr(b.tax?.igst)} show={!!b.tax && !b.tax.intraState} />
-            <Row label="Repaint charges (no GST)" value={inr(b.repaintCharges)} show={!!b.repaintCharges} />
-            <Row label="Delivery" value={inr(b.delivery)} show={!!b.delivery} />
+            {b.tax?.chargesTaxed ? null : (
+              <>
+                <Row label="Repaint charges (no GST)" value={inr(b.repaintCharges)} show={!!b.repaintCharges} />
+                <Row label="Delivery" value={inr(b.delivery)} show={!!b.delivery} />
+              </>
+            )}
             <Row label="Total" value={inr(b.total)} strong show />
             <Row label="Credit notes applied" value={`− ${inr(b.creditNotesApplied)}`} show={!!b.creditNotesApplied} />
             <Row label="Received" value={`− ${inr(b.rentalReceived)}`} show={b.rentalReceived != null} />

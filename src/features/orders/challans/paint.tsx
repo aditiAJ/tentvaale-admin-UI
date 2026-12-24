@@ -235,7 +235,7 @@ export function CreditWarning({ credit }: { credit: Money }) {
     <div role="alert" className="rounded-xl border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] p-3 text-sm">
       <p className="font-semibold">{formatMoney(credit)} will be credited to the customer.</p>
       <p className="text-muted-foreground">
-        This is the repaint charge that is not due. It can&apos;t be undone, so check the numbers, then confirm again.
+        This is the repaint charge that is not due, with the GST charged on it. It can&apos;t be undone, so check the numbers, then confirm again.
       </p>
     </div>
   );

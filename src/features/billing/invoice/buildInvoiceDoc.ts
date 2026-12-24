@@ -63,6 +63,10 @@ export interface InvoiceBody {
     discounts: number;
     rentalCharges: number;
     repaintCharges?: number | null;
+    /** GST was charged on the repaint, transportation and installation too (version 3 and later); absent on an older invoice. */
+    chargesTaxed?: boolean;
+    /** Everything GST was charged on; set when `chargesTaxed`. */
+    taxableAmount?: number | null;
     taxRate?: number | null;
     halfRate?: number | null;
     intraState?: boolean;
@@ -86,9 +90,9 @@ export interface InvoiceBody {
   paymentsReceived?: { receiptNumber: string | null; purpose: string; mode: string; paidOn: string; reference: string | null; amount: number }[];
 }
 
-/** Whether the invoice carries the version-2 snapshot the PDF needs; an older one only has the print page. */
+/** Whether the invoice carries the version-2 (or later) snapshot the PDF needs; an older one only has the print page. */
 export const canMakeInvoicePdf = (source: { body: InvoiceBody }) =>
-  source.body.bodyVersion === 2 && Boolean(source.body.groups) && Boolean(source.body.summary);
+  (source.body.bodyVersion ?? 0) >= 2 && Boolean(source.body.groups) && Boolean(source.body.summary);
 
 export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc> {
   const b = source.body;
@@ -162,6 +166,8 @@ export async function buildInvoiceDoc(source: InvoiceSource): Promise<InvoiceDoc
       itemsTotal: sm.itemsTotal,
       rentalCharges: sm.rentalCharges,
       repaintCharges: sm.repaintCharges ?? null,
+      chargesTaxed: sm.chargesTaxed ?? false,
+      taxableAmount: sm.taxableAmount ?? null,
       taxRate: sm.taxRate ?? null,
       halfRate: sm.halfRate ?? null,
       intraState: sm.intraState ?? true,

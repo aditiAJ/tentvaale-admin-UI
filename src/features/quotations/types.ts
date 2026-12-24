@@ -145,7 +145,7 @@ export interface QuotationView {
   rejectedAt?: string | null;
   rejectionReason?: string | null;
   lines: QuotationLineView[];
-  /** Repaint charges together; no GST, so not part of the taxable amount. */
+  /** Repaint charges together; GST is charged on them (not on a quotation made before that). */
   repaintAmount?: Money;
   /** What made the total a whole rupee, already inside it; may be negative. */
   roundOffAmount?: Money;
@@ -342,6 +342,10 @@ export interface QuotationTax {
   igst: Money;
   placeOfSupply: string | null;
   intraState: boolean;
+  /** GST was also charged on the repaint, delivery, transportation and installation charges; false on a quotation made before that. */
+  chargesTaxed?: boolean;
+  /** Those charges together, when taxed: the taxable amount above is the items after discounts only. */
+  taxableCharges?: Money;
 }
 
 export interface QuotationVenue {

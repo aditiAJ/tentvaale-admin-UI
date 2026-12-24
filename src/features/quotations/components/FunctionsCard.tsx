@@ -66,7 +66,7 @@ export function FunctionsCard({
             const label = fn.name || `function ${index + 1}`;
             return (
               <div key={fn.key} className="py-2 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_8rem]">
                   <Input
                     value={fn.name}
                     onChange={(e) => onChange(index, { name: e.target.value })}
@@ -75,7 +75,7 @@ export function FunctionsCard({
                     aria-label={`Name of function ${index + 1}`}
                     aria-invalid={Boolean(errors[index])}
                     disabled={disabled}
-                    className="w-full font-medium sm:w-44"
+                    className="font-medium"
                   />
                   <Input
                     type="date"
@@ -83,7 +83,6 @@ export function FunctionsCard({
                     onChange={(e) => onChange(index, { date: e.target.value })}
                     aria-label={`Date of ${label}`}
                     disabled={disabled}
-                    className="w-40"
                   />
                   <Input
                     type="time"
@@ -91,8 +90,9 @@ export function FunctionsCard({
                     onChange={(e) => onChange(index, { startTime: e.target.value })}
                     aria-label={`Start time of ${label}`}
                     disabled={disabled}
-                    className="w-32"
                   />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Input
                     value={fn.venue}
                     onChange={(e) => onChange(index, { venue: e.target.value })}
@@ -100,7 +100,7 @@ export function FunctionsCard({
                     placeholder="Venue (optional)"
                     aria-label={`Venue of ${label}`}
                     disabled={disabled}
-                    className="min-w-40 flex-1"
+                    className="min-w-48 flex-1"
                   />
                   <Button type="button" variant="outline" size="sm" onClick={() => onChooseProducts(fn.key)} disabled={disabled}>
                     <ListPlus />

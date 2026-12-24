@@ -54,7 +54,6 @@ export function SavedSetHeader({
   discountPercent,
   sets,
   days,
-  columns,
   disabled,
   removable,
   onSets,
@@ -68,7 +67,6 @@ export function SavedSetHeader({
   discountPercent: number;
   sets: number;
   days: number;
-  columns: number;
   disabled: boolean;
   removable: boolean;
   onSets: (sets: number) => void;
@@ -76,8 +74,7 @@ export function SavedSetHeader({
   onRemove: () => void;
 }) {
   return (
-    <tr className="border-t border-border bg-muted/40">
-      <td colSpan={columns} className="px-4 py-2">
+    <div className="bg-muted/40 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="text-sm font-medium">Mini Bundle: {name}</span>
           {discountPercent ? (
@@ -99,8 +96,7 @@ export function SavedSetHeader({
             Remove set
           </Button>
         </div>
-      </td>
-    </tr>
+    </div>
   );
 }
 

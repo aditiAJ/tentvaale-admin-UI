@@ -923,7 +923,7 @@ function OrderLines({
                   {line.repaint?.extra ? (
                     <span className="block text-xs font-normal text-[var(--warning)]">
                       {line.repaint.extra} painted beyond the plan
-                      {seesMoney && line.paint ? `, ${formatMoney({ amount: line.repaint.extra * line.paint.rate, currency: "INR" })} added` : ""}
+                      {seesMoney && line.paint ? `, ${formatMoney({ amount: line.repaint.extra * line.paint.rate, currency: "INR" })} added, plus GST` : ""}
                     </span>
                   ) : null}
                   {line.repaint && line.repaint.waived + line.repaint.notSent + line.repaint.charged > 0 ? (
