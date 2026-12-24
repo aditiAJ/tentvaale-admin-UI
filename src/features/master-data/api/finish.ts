@@ -27,7 +27,7 @@ export interface ProductFinish {
   displayColourId: number | null;
   notPaintableReason: string | null;
   availableColours: PaintColour[];
-  colours: (PaintColour & { repaintRate: number | null })[];
+  colours: (PaintColour & { repaintRate: number | null; imageUrl?: string | null; thumbnailUrl?: string | null })[];
   warehouses: WarehouseColours[];
 }
 
@@ -35,7 +35,7 @@ export interface ProductFinishRequest {
   finishMode: "FIXED" | "PAINTABLE";
   repaintRate?: number;
   displayColourId?: number;
-  colours?: { colourId: number; hex?: string; repaintRate?: number | null }[];
+  colours?: { colourId: number; hex?: string; repaintRate?: number | null; imageUrl?: string; thumbnailUrl?: string }[];
   stock?: { warehouseId: number; colours: { colourId: number; quantity: number }[] }[];
 }
 
