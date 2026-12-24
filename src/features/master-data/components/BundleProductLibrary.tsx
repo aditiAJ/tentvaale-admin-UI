@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ImageOff, Plus, Search } from "lucide-react";
 import type { ProductView } from "@/features/master-data/types";
+import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
+import { useColourPictures } from "@/features/master-data/components/ColourPicture";
 import { ratePerDayLabel } from "@/features/master-data/storefront";
 import { choosableVariants } from "@/features/master-data/variants";
 import { formatMoney } from "@/lib/money";
@@ -18,15 +21,18 @@ const LIMIT = 60;
 export function ProductPicture({
   product,
   variantId,
+  pictureUrl,
   className,
 }: {
   product: ProductView | undefined;
   variantId?: string;
+  /** A picture to show in place of the product's, such as the colour a repaint product is in. */
+  pictureUrl?: string;
   className?: string;
 }) {
   const image = product?.media?.find((item) => item.kind === "IMAGE" && (item.thumbnailUrl || item.url));
   const src =
-    product?.variants.find((variant) => variant.id === variantId)?.imageUrl || image?.thumbnailUrl || image?.url;
+    pictureUrl || product?.variants.find((variant) => variant.id === variantId)?.imageUrl || image?.thumbnailUrl || image?.url;
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <span
@@ -42,6 +48,22 @@ export function ProductPicture({
       )}
     </span>
   );
+}
+
+/** A repaint product's picture in the colour it is held in, else its usual one. */
+export function ColourProductPicture({
+  product,
+  variantId,
+  colourId,
+  className,
+}: {
+  product: ProductView | undefined;
+  variantId?: string;
+  colourId?: string;
+  className?: string;
+}) {
+  const picture = useColourPictures(colourId ? product?.id : undefined)(colourId);
+  return <ProductPicture product={product} variantId={variantId} pictureUrl={picture} className={className} />;
 }
 
 /**
@@ -68,7 +90,7 @@ export function BundleProductLibrary({
   target: string;
   /** How many lines of this product the target already has. */
   addedCount: (productId: string) => number;
-  onAdd: (productId: string, variantId: string) => void;
+  onAdd: (productId: string, variantId: string, colourId?: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -195,7 +217,7 @@ function LibraryRow({
   added: number;
   target: string;
   disabled: boolean;
-  onAdd: (productId: string, variantId: string) => void;
+  onAdd: (productId: string, variantId: string, colourId?: string) => void;
 }) {
   const variants = product.hasVariants ? choosableVariants(product) : [];
   // A single variant is nothing to choose.
@@ -203,6 +225,14 @@ function LibraryRow({
   const variantId = variants.length === 1 ? variants[0].id : chosen;
   const [missing, setMissing] = useState(false);
   const variant = variants.find((candidate) => candidate.id === variantId);
+  // A repaint product is added in one of its colours, each its own line with its own picture.
+  const finish = useQuery({
+    queryKey: finishKey(product.id),
+    queryFn: ({ signal }) => getProductFinish(product.id, signal),
+    enabled: Boolean(product.repaintEnabled),
+    retry: false,
+  });
+  const colours = finish.data?.finishMode === "PAINTABLE" ? finish.data.colours : [];
 
   return (
     <li
@@ -222,6 +252,7 @@ function LibraryRow({
           </p>
           {added ? <p className="text-[11px] font-semibold text-primary">Added{added > 1 ? ` ×${added}` : ""}</p> : null}
         </div>
+        {colours.length > 0 ? null : (
         <button
           type="button"
           disabled={disabled}
@@ -238,7 +269,35 @@ function LibraryRow({
         >
           <Plus className="size-4" />
         </button>
+        )}
       </div>
+      {colours.length > 0 ? (
+        <ul className="mt-1.5 grid gap-1" aria-label={`Colours of ${product.name}`}>
+          {colours.map((colour) => (
+            <li key={colour.colourId} className="flex items-center gap-2 rounded-md border border-border px-1.5 py-1">
+              <span
+                className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-muted"
+                style={colour.hex && !(colour.thumbnailUrl || colour.imageUrl) ? { backgroundColor: colour.hex } : undefined}
+              >
+                {colour.thumbnailUrl || colour.imageUrl ? (
+                  <FadeImg src={(colour.thumbnailUrl || colour.imageUrl) as string} alt="" className="size-full object-cover" />
+                ) : null}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-xs">{colour.name}</span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onAdd(product.id, variantId, String(colour.colourId))}
+                aria-label={`Add ${product.name} in ${colour.name} to ${target}`}
+                title={`Add in ${colour.name}`}
+                className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary transition-all hover:bg-primary hover:text-primary-foreground active:scale-90 disabled:pointer-events-none disabled:opacity-40"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {variants.length > 1 ? (
         <Select
           value={chosen}

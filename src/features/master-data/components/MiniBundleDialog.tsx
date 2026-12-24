@@ -29,8 +29,9 @@ import {
   type ProductView,
 } from "@/features/master-data/types";
 import { MediaField } from "@/features/master-data/components/MediaField";
-import { MediaThumb } from "@/features/master-data/components/MediaThumb";
 import { SetColourSelect } from "@/features/master-data/components/SetColourSelect";
+import { ColourThumb } from "@/features/master-data/components/ColourPicture";
+import { finishKey, getProductFinish } from "@/features/master-data/api/finish";
 import { useCan } from "@/features/auth";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
@@ -151,6 +152,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
   const [formError, setFormError] = useState<string | null>(null);
   const [pickProductId, setPickProductId] = useState("");
   const [pickVariantId, setPickVariantId] = useState("");
+  const [pickColourId, setPickColourId] = useState("");
   const [pickQuantity, setPickQuantity] = useState("1");
   const [pickError, setPickError] = useState<string | null>(null);
   const [newOccasion, setNewOccasion] = useState("");
@@ -291,6 +293,14 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
   };
 
   const pickedProduct = byId.get(pickProductId);
+  // A repaint product is added in one of its colours: the same pillar in two colours is two lines.
+  const pickFinish = useQuery({
+    queryKey: finishKey(pickedProduct?.id ?? ""),
+    queryFn: ({ signal }) => getProductFinish(pickedProduct!.id, signal),
+    enabled: Boolean(pickedProduct?.repaintEnabled),
+    retry: false,
+  });
+  const pickColour = { paintable: pickFinish.data?.finishMode === "PAINTABLE", colours: pickFinish.data?.colours ?? [] };
 
   const addPicked = () => {
     if (!pickedProduct) {
@@ -299,6 +309,10 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
     }
     if (pickedProduct.hasVariants && !pickVariantId) {
       setPickError("Choose a variant");
+      return;
+    }
+    if (pickedProduct.repaintEnabled && pickColour.paintable && !pickColourId) {
+      setPickError("Choose its colour");
       return;
     }
     const parsed = addQuantity.safeParse(pickQuantity);
@@ -312,28 +326,31 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
       current.map((line) => ({
         productId: line.productId,
         variantId: line.variantId || undefined,
+        colourId: line.colourId || undefined,
         quantity: /^\d+$/.test(line.quantity.trim()) ? Number(line.quantity) : 0,
       })),
       pickProductId,
       parsed.data,
       variantToStore(pickedProduct, pickVariantId) || undefined,
+      pickColour.paintable ? pickColourId : undefined,
     );
     replace(
       merged.map((line) => ({
         productId: line.productId,
         variantId: line.variantId ?? "",
         quantity: String(line.quantity),
-        // A product added again keeps the colour it had.
-        colourId: current.find((before) => before.productId === line.productId && before.variantId === (line.variantId ?? ""))?.colourId ?? "",
+        colourId: line.colourId ?? "",
         swaps:
           current.find(
-            (before) => before.productId === line.productId && before.variantId === (line.variantId ?? ""),
+            (before) =>
+              before.productId === line.productId && before.variantId === (line.variantId ?? "") && before.colourId === (line.colourId ?? ""),
           )?.swaps ?? [],
       })),
     );
     setPickError(null);
     setPickProductId("");
     setPickVariantId("");
+    setPickColourId("");
     setPickQuantity("1");
   };
 
@@ -531,7 +548,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                       render={({ field }) => (
                         <ToggleChips
                           aria-label={`Products in combination ${index + 1}`}
-                          options={fields.map((line) => line.variantId)}
+                          options={[...new Set(fields.map((line) => line.variantId))]}
                           labelFor={(id) => {
                             const line = fields.find((candidate) => candidate.variantId === id);
                             return line ? describe.label(line.productId, line.variantId) : id;
@@ -639,6 +656,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                 onChange={(value) => {
                   setPickProductId(value);
                   setPickVariantId("");
+                  setPickColourId("");
                   setPickError(null);
                 }}
                 options={options}
@@ -662,6 +680,25 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                   {choosableVariants(pickedProduct).map((variant) => (
                     <option key={variant.id} value={variant.id}>
                       {variant.name}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+              {pickColour.paintable ? (
+                <Select
+                  value={pickColourId}
+                  onChange={(event) => {
+                    setPickColourId(event.target.value);
+                    setPickError(null);
+                  }}
+                  disabled={mutation.isPending}
+                  aria-label="Colour to add"
+                  className="w-40"
+                >
+                  <option value="">Choose its colour</option>
+                  {pickColour.colours.map((colour) => (
+                    <option key={colour.colourId} value={colour.colourId}>
+                      {colour.name}
                     </option>
                   ))}
                 </Select>
@@ -711,7 +748,7 @@ export function MiniBundleDialog({ existing, onClose }: { existing?: MiniBundle;
                   return (
                     <li key={field.id} className="space-y-2 px-3 py-2">
                       <div className="flex items-center gap-2">
-                        <MediaThumb media={product?.media} className="size-10 rounded-md" />
+                        <ColourThumb product={product} colourId={line?.colourId} className="size-10 rounded-md" />
                         <div className="min-w-0 flex-1">
                           <span className="text-sm font-medium">{label}</span>
                           {inactive ? <Badge className="ml-2 align-middle">Inactive</Badge> : null}

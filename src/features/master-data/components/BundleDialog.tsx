@@ -49,7 +49,7 @@ import {
   updateBundle,
 } from "@/features/master-data/api";
 import { dayTotal, groupBySection, orderBySection, sectionSuggestions } from "@/features/master-data/bundles";
-import { BundleProductLibrary, ProductPicture } from "@/features/master-data/components/BundleProductLibrary";
+import { BundleProductLibrary, ColourProductPicture } from "@/features/master-data/components/BundleProductLibrary";
 import { unitLabel } from "@/features/master-data/storefront";
 import { choosableVariants, isPlainDefault } from "@/features/master-data/variants";
 import {
@@ -385,8 +385,8 @@ export function BundleDialog({
   const targetKey = target?.key ?? "";
   const targetName = target ? target.name || "Unnamed section" : sections.length ? "Other items" : "the bundle";
 
-  const addLine = (productId: string, variantId: string) => {
-    append({ sectionKey: targetKey, productId, variantId, quantity: "1", colourId: "", swaps: [] }, { shouldFocus: false });
+  const addLine = (productId: string, variantId: string, colourId = "") => {
+    append({ sectionKey: targetKey, productId, variantId, quantity: "1", colourId, swaps: [] }, { shouldFocus: false });
     unfold(targetKey);
     // The new card is at the end of the row, which may be out of sight.
     requestAnimationFrame(() => {
@@ -921,9 +921,10 @@ export function BundleDialog({
                               className="flex w-40 shrink-0 snap-start flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm transition-[width] duration-200 has-[[data-swap-open]]:w-64"
                             >
                               <div className="relative">
-                                <ProductPicture
+                                <ColourProductPicture
                                   product={byId.get(field.productId)}
                                   variantId={variantId}
+                                  colourId={line?.colourId}
                                   className="h-28 w-full"
                                 />
                                 <button

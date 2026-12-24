@@ -9,6 +9,7 @@ import { masterDataKeys } from "@/features/master-data/api";
 import type { ProductView } from "@/features/master-data/types";
 import { useCan } from "@/features/auth";
 import { listPaintableStock, repaintKeys } from "@/features/inventory/api/repaints";
+import { ColourUpload, type ColourPictureValue } from "@/features/master-data/components/ColourPicture";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -92,6 +93,9 @@ function FinishForm({
   const [hex, setHex] = useState<Record<number, string>>(() =>
     Object.fromEntries(finish.availableColours.filter((c) => c.hex).map((c) => [c.colourId, c.hex as string])),
   );
+  const [pictures, setPictures] = useState<Record<number, ColourPictureValue>>(() =>
+    Object.fromEntries(finish.colours.map((c) => [c.colourId, { imageUrl: c.imageUrl ?? "", thumbnailUrl: c.thumbnailUrl ?? "" }])),
+  );
   const [counts, setCounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       finish.warehouses.flatMap((w) => w.colours.map((c) => [countKey(w.warehouseId, c.colourId), String(c.quantity)])),
@@ -149,6 +153,8 @@ function FinishForm({
           colourId: c.colourId,
           hex: hex[c.colourId],
           repaintRate: finish.colours.find((p) => p.colourId === c.colourId)?.repaintRate ?? null,
+          imageUrl: pictures[c.colourId]?.imageUrl || undefined,
+          thumbnailUrl: pictures[c.colourId]?.thumbnailUrl || undefined,
         })),
         stock: stocked.map((w) => ({
           warehouseId: w.warehouseId,
@@ -289,6 +295,7 @@ function FinishForm({
                 <thead className="sticky top-0 z-10 bg-card">
                   <tr className="align-bottom">
                     <th scope="col" className={cn(cell, "text-left text-xs font-medium text-muted-foreground")}>Colour</th>
+                    <th scope="col" className={cn(cell, "text-left text-xs font-medium text-muted-foreground")}>Picture</th>
                     {stocked.map((w) => {
                       const used = totalOf(w.warehouseId);
                       const tooMany = used > w.quantity;
@@ -340,6 +347,14 @@ function FinishForm({
                           <span className="min-w-24 first-letter:uppercase">{c.name}</span>
                         </span>
                       </th>
+                      <td className={cell}>
+                        <ColourUpload
+                          name={c.name}
+                          value={pictures[c.colourId] ?? { imageUrl: "", thumbnailUrl: "" }}
+                          disabled={!canEdit}
+                          onChange={(value) => setPictures((all) => ({ ...all, [c.colourId]: value }))}
+                        />
+                      </td>
                       {stocked.map((w) => (
                         <td key={w.warehouseId} className={cn(cell, "text-right")}>
                           <Input
@@ -389,6 +404,7 @@ function FinishForm({
                   <tfoot className="sticky bottom-0 bg-muted text-muted-foreground">
                     <tr>
                       <th scope="row" className="px-3 py-2 text-left text-xs font-medium">No colour set</th>
+                      <td />
                       {stocked.map((w) => {
                         const left = w.quantity - totalOf(w.warehouseId);
                         return (
