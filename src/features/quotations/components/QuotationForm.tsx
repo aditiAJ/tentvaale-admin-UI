@@ -47,6 +47,9 @@ import { SearchSelect, type SearchSelectOption } from "@/components/ui/search-se
 import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
+import { calculationKeys, listCalculations, listCalculators } from "@/features/infra/api";
+import { LineMaterials } from "@/features/infra/components/LineMaterials";
+import { sharedLines } from "@/features/infra/calcs";
 import { ProductPickerPanel, pictureOf, type ChosenProduct } from "@/features/quotations/components/ProductPickerPanel";
 import { formatEventDate, formatTime } from "@/features/quotations/components/QuotationParts";
 import { FunctionsCard, type FunctionValues } from "@/features/quotations/components/FunctionsCard";
@@ -717,6 +720,50 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     }),
   });
 
+  // Materials for a mandap, stage, panelling or truss line (ADR-024): worked out for the saved quotation, or for the
+  // order while an order is being edited (its calculations moved to it when it was made).
+  const seesInfra = useCan("INFRA_VIEW");
+  const infraLink = revision ? { orderId: revision.orderId } : existing ? { quotationId: existing.id } : null;
+  const calculators = useQuery({
+    queryKey: ["infra", "calculators"],
+    queryFn: ({ signal }) => listCalculators(signal),
+    enabled: seesInfra,
+  });
+  const lineCalculations = useQuery({
+    queryKey: calculationKeys.of(infraLink ?? {}),
+    queryFn: ({ signal }) => listCalculations(signal, infraLink ?? undefined),
+    enabled: seesInfra && Boolean(infraLink),
+  });
+  // What a line's materials are worked out for: lines of the same product, variant and function share one calculation.
+  // A line priced by the piece is that many structures; one priced by area or length is one.
+  const materialsLine = (line: (typeof watchedLines)[number], rateType: string | null, fn?: { name: string; date: string }) => {
+    const shared = sharedLines(
+      watchedLines
+        .filter((other) => other?.productId && !other.oneTime && !setLineOf(other))
+        .map((other) => ({
+          productId: other.productId,
+          variantId: other.variantId,
+          functionName: functions.find((candidate) => candidate.key === other.functionKey)?.name,
+          quantity: other.quantity,
+          rentalDays: other.rentalDays,
+        })),
+      { productId: line.productId!, variantId: line.variantId, functionName: fn?.name },
+      !rateType || rateType === "Qty",
+    );
+    return {
+      productId: line.productId!,
+      variantId: line.variantId || undefined,
+      productName: productsById.get(line.productId!)?.name ?? "this line",
+      units: shared.units,
+      shared: shared.count,
+      rentalDays: shared.rentalDays,
+      functionName: fn?.name || undefined,
+      functionDate: fn?.date || undefined,
+    };
+  };
+  // A calculation whose line was removed (or whose product or function changed) has no line to sit under.
+  const goneMaterials = (lineCalculations.data ?? []).filter((c) => c.status !== "RELEASED" && c.lineChange?.gone);
+
   const stock = useDateStock({
     eventDate: watchedEventDate || undefined,
     excludeQuotationId: existing?.id,
@@ -1041,6 +1088,8 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       queryClient.invalidateQueries({ queryKey: quotationKeys.list });
       queryClient.invalidateQueries({ queryKey: quotationKeys.plan(quotation.id) });
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      // What moved on a line since its materials were worked out is shown under it from the saved quotation.
+      queryClient.invalidateQueries({ queryKey: calculationKeys.list });
       toast.success(
         existing ? `${quotation.quotationNumber} updated` : `${quotation.quotationNumber} raised`,
         { description: `${quotation.customerName} — ${formatMoney(quotation.totalAmount)}` },
@@ -1429,6 +1478,19 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
             onClose={() => setPicking(false)}
             onQuotation={new Set(watchedLines.map((line) => line.productId).filter(Boolean))}
           />
+        ) : null}
+
+        {goneMaterials.length ? (
+          <CardContent className="border-t border-border py-3">
+            <Alert tone="warning" title="Materials worked out for lines no longer on this quotation">
+              {goneMaterials.map((calc) => (
+                <a key={calc.id} href={`/infra/calculations?id=${calc.id}`} target="_blank" rel="noreferrer" className="mr-3 text-primary hover:underline">
+                  #{calc.id} {calc.title}
+                </a>
+              ))}
+              <span className="block">Open them to release their stock or delete them.</span>
+            </Alert>
+          </CardContent>
         ) : null}
 
         {newSets.fields.length > 0 ? (
@@ -2001,6 +2063,16 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                       {rowErrors?.section ? <p className="mt-1 text-xs text-destructive">{rowErrors.section.message}</p> : null}
                       {rowErrors?.remark ? <p className="mt-1 text-xs text-destructive">{rowErrors.remark.message}</p> : null}
                         </div>
+                        {seesInfra && line?.productId && !line.oneTime && !setLine ? (
+                          <LineMaterials
+                            link={infraLink}
+                            unsaved={isDirty}
+                            line={materialsLine(line, rateType, fn)}
+                            eventDate={watchedEventDate || undefined}
+                            calculators={calculators.data}
+                            calculations={lineCalculations.data}
+                          />
+                        ) : null}
                       </div>
                     </div>
                   </div>

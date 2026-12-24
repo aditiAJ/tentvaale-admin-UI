@@ -12,6 +12,11 @@ import { quantityLabel } from "@/features/master-data/storefront";
 import { formatMoney, type Money } from "@/lib/money";
 import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
 import { useDateStock } from "@/features/quotations/useDateStock";
+import { useQuery } from "@tanstack/react-query";
+import { useCan } from "@/features/auth";
+import { calculationKeys, listCalculations, listCalculators } from "@/features/infra/api";
+import { LineMaterials } from "@/features/infra/components/LineMaterials";
+import { sharedLines } from "@/features/infra/calcs";
 import { Badge } from "@/components/ui/badge";
 import { Fragment } from "react";
 import { SetHeadingRow } from "@/features/quotations/components/SetHeadingRow";
@@ -282,10 +287,13 @@ function LineRows({
   lines,
   before = 0,
   stocks,
+  materials,
 }: {
   lines: QuotationLineView[];
   before?: number;
   stocks?: Map<string, LineStock>;
+  /** Under the item: its infra materials (ADR-024), for a mandap, stage, panelling or truss line. */
+  materials?: (line: QuotationLineView) => React.ReactNode;
 }) {
   const media = useLineMedia();
   return (
@@ -360,6 +368,7 @@ function LineRows({
                       {line.paint ? <Badge className="ml-1.5 align-middle">{line.paint.colour}</Badge> : null}
                       {line.categoryName ? <span className="block text-xs text-muted-foreground">{line.categoryName}</span> : null}
                       {line.remark ? <span className="block text-xs italic text-muted-foreground">{line.remark}</span> : null}
+                      {materials ? materials(line) : null}
                     </div>
                   </div>
                 </TD>
@@ -441,6 +450,50 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
         ]),
       )
     : undefined;
+  // Materials for a mandap, stage, panelling or truss line (ADR-024), while the quotation can still be acted on; once it
+  // is an order, its calculations belong to the order and are worked on there.
+  const seesInfra = useCan("INFRA_VIEW") && showStock;
+  const calculators = useQuery({
+    queryKey: ["infra", "calculators"],
+    queryFn: ({ signal }) => listCalculators(signal),
+    enabled: seesInfra,
+  });
+  const lineCalculations = useQuery({
+    queryKey: calculationKeys.of({ quotationId: quotation.id }),
+    queryFn: ({ signal }) => listCalculations(signal, { quotationId: quotation.id }),
+    enabled: seesInfra,
+  });
+  const materials = seesInfra
+    ? (line: QuotationLineView) => {
+        if (!line.productId || line.oneTime || line.miniBundle) return null;
+        // Lines of the same product, variant and function share one calculation; pieces add up.
+        const shared = sharedLines(
+          quotation.lines.filter((other) => other.productId && !other.oneTime && !other.miniBundle),
+          { productId: line.productId, variantId: line.variantId, functionName: line.functionName },
+          !line.rateType || line.rateType === "Qty",
+        );
+        return (
+          <LineMaterials
+            link={{ quotationId: quotation.id }}
+            unsaved={false}
+            line={{
+              productId: String(line.productId),
+              variantId: line.variantId ? String(line.variantId) : undefined,
+              productName: line.productName,
+              units: shared.units,
+              shared: shared.count,
+              rentalDays: shared.rentalDays,
+              functionName: line.functionName ?? undefined,
+              functionDate: line.functionDate ?? undefined,
+            }}
+            eventDate={quotation.eventDate ?? undefined}
+            calculators={calculators.data}
+            calculations={lineCalculations.data}
+          />
+        );
+      }
+    : undefined;
+
   const summary = stocks ? (
     <StockSummary
       stocks={[...stocks.values()]}
@@ -451,7 +504,7 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
   if (!named) {
     return (
       <Card className="overflow-hidden">
-        <LineRows lines={quotation.lines} stocks={stocks} />
+        <LineRows lines={quotation.lines} stocks={stocks} materials={materials} />
         {summary}
       </Card>
     );
@@ -498,7 +551,7 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
               </span>
               <span className="tabular ml-auto text-sm font-semibold">{formatMoney({ amount: sum(group.lines), currency: "INR" })}</span>
             </div>
-            <LineRows lines={group.lines} before={starts[groupIndex]} stocks={stocks} />
+            <LineRows lines={group.lines} before={starts[groupIndex]} stocks={stocks} materials={materials} />
           </Card>
         );
       })}

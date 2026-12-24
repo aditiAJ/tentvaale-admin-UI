@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/alert";
 import { videoOf } from "@/features/master-data/components/ProductVideoButton";
+import { ProductCalculatorsSection } from "@/features/infra/components/ProductCalculators";
 
 /** The variants a customer can choose between: a lone untouched default is just the product itself. */
 function realVariants(product: ProductView) {
@@ -141,6 +142,7 @@ export function ProductDetailPanel({
   onEdit?: () => void;
 }) {
   const seesMoney = useCan("FINANCIALS_VIEW");
+  const seesInfra = useCan("INFRA_VIEW");
   // A list row carries no variants, so the product itself is loaded when the panel opens.
   const full = useQuery({
     queryKey: ["master-data", "product", row.id],
@@ -346,6 +348,12 @@ export function ProductDetailPanel({
               </table>
             </div>
           </Section>
+
+          {seesInfra ? (
+            <Section title="Infra calculator" note="Works out the materials from a quotation line">
+              <ProductCalculatorsSection productId={product.id} variants={list.map((v) => ({ id: v.id, name: v.name }))} />
+            </Section>
+          ) : null}
 
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <Section title="Where it is stored">

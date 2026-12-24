@@ -34,6 +34,8 @@ export class ApiError extends Error {
     public readonly status: number,
     /** Set for a validation failure: field name to message. Empty otherwise. */
     public readonly fieldErrors: Record<string, string> = {},
+    /** The whole error body the server sent, for the few answers that carry more than a message (size suggestions). */
+    public readonly body: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -104,7 +106,12 @@ export async function apiFetch<T>(
     } catch {
       // Not JSON (a proxy's error page, or an empty body): fall back to the status copy.
     }
-    throw new ApiError(problem.detail ?? defaultMessage(res.status, res.statusText), res.status, problem.errors);
+    throw new ApiError(
+      problem.detail ?? defaultMessage(res.status, res.statusText),
+      res.status,
+      problem.errors,
+      problem as Record<string, unknown>,
+    );
   }
 
   if (raw === "") return undefined as T;
@@ -155,7 +162,12 @@ export async function apiDownload(path: string, signal?: AbortSignal): Promise<{
     } catch {
       // Not JSON (a proxy's error page): fall back to the status copy.
     }
-    throw new ApiError(problem.detail ?? defaultMessage(res.status, res.statusText), res.status, problem.errors);
+    throw new ApiError(
+      problem.detail ?? defaultMessage(res.status, res.statusText),
+      res.status,
+      problem.errors,
+      problem as Record<string, unknown>,
+    );
   }
   const named = /filename="?([^";]+)"?/i.exec(res.headers.get("content-disposition") ?? "");
   return { blob: await res.blob(), filename: named?.[1] ?? "export.xlsx" };
