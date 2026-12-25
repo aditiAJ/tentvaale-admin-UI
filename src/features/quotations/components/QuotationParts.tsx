@@ -292,7 +292,7 @@ function LineRows({
   lines: QuotationLineView[];
   before?: number;
   stocks?: Map<string, LineStock>;
-  /** Under the item: its infra materials (ADR-024), for a mandap, stage, panelling or truss line. */
+  /** At the right end of the row: its infra materials (ADR-024), for a mandap, stage, panelling or truss line. */
   materials?: (line: QuotationLineView) => React.ReactNode;
 }) {
   const media = useLineMedia();
@@ -368,7 +368,6 @@ function LineRows({
                       {line.paint ? <Badge className="ml-1.5 align-middle">{line.paint.colour}</Badge> : null}
                       {line.categoryName ? <span className="block text-xs text-muted-foreground">{line.categoryName}</span> : null}
                       {line.remark ? <span className="block text-xs italic text-muted-foreground">{line.remark}</span> : null}
-                      {materials ? materials(line) : null}
                     </div>
                   </div>
                 </TD>
@@ -389,9 +388,14 @@ function LineRows({
                 </TD>
                 {stocks ? (
                   <TD>
-                    <InventoryChip
-                      stock={stocks.get(line.id) ?? { checkable: false, needsDate: false, pending: false, failed: false }}
-                    />
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <InventoryChip
+                          stock={stocks.get(line.id) ?? { checkable: false, needsDate: false, pending: false, failed: false }}
+                        />
+                      </div>
+                      {materials ? <div className="max-w-56 empty:hidden [&>:first-child]:mt-0">{materials(line)}</div> : null}
+                    </div>
                   </TD>
                 ) : null}
               </TR>
