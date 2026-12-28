@@ -30,6 +30,7 @@ interface WireMovedLine {
   quantity: number;
   notReturned?: number;
   notReturnedReason?: string | null;
+  neverSent?: number;
   colourId?: number | null;
   colour?: string | null;
 }
@@ -69,6 +70,7 @@ function lineFromWire(line: WireMovedLine): MovedLineView {
     quantity: line.quantity,
     notReturned: line.notReturned ?? 0,
     notReturnedReason: line.notReturnedReason ?? null,
+    neverSent: line.neverSent ?? 0,
     colourId: line.colourId == null ? null : String(line.colourId),
     colour: line.colour ?? null,
   };

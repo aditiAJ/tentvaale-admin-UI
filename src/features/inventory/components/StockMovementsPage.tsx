@@ -149,6 +149,11 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
               {line.notReturned} not back · {line.notReturnedReason}
             </span>
           ) : null}
+          {line.neverSent ? (
+            <span className="block truncate text-xs text-muted-foreground">
+              Recorded as {line.quantity + line.neverSent}; {line.neverSent} never sent, corrected on the order
+            </span>
+          ) : null}
         </span>
         <span className="tabular shrink-0 font-medium">
           × {line.quantity}

@@ -286,6 +286,8 @@ export interface UpdateQuotationRequest {
  */
 export type ReviseOrderRequest = Omit<UpdateQuotationRequest, "customerId" | "eventDate" | "securityDeposit"> & {
   reason: string;
+  /** Where the order keeps less than is recorded as sent: the record is wrong, and is corrected. */
+  sentWasWrong?: boolean;
 };
 
 /** What an order change did: its quotation's number, and what went onto a credit note for the customer (0 when nothing). */

@@ -243,11 +243,11 @@ function stageNote(stage: string | undefined): string | null {
   switch (stage) {
     case "DISPATCHED":
     case "INSTALLATION":
-      return "Goods have gone out: an item cannot go below what was sent, on a truck challan or set aside, and a sent item cannot be removed or changed to another product."
+      return "Goods have gone out: an item on an open truck challan stays until the challan is changed. If fewer pieces really went than were recorded, enter what went: you are asked before the sent record and stock are corrected."
         + (stage === "INSTALLATION" ? " Paintable items cannot be added now." : "");
     case "RETURNED":
     case "COMPLETED":
-      return "The goods have come back, so they stay as they are. Rates, days, charges, the discount and one-time lines (for example a damage charge) can change.";
+      return "The goods have come back. Items that were never sent can be reduced or removed (painted items cannot), also when they were recorded as sent by mistake, but nothing can be added or increased. Rates, days, charges, the discount and one-time lines (for example a damage charge) can change.";
     default:
       return null;
   }
@@ -978,9 +978,12 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       bundleSection: line.section,
     }));
 
+  // An order edit that keeps less than is recorded as sent, waiting for "they never went".
+  const [sentAbove, setSentAbove] = useState<{ values: FormOutput; detail: string } | null>(null);
   const revisionSave = useMutation({
-    mutationFn: (values: FormOutput) =>
+    mutationFn: ({ values, sentWasWrong }: { values: FormOutput; sentWasWrong?: boolean }) =>
       reviseOrder(revision?.orderId ?? "", {
+        sentWasWrong,
         reason: values.reason,
         miniBundles: setsToSend(values, values.functions),
         deliveryCharge: values.deliveryCharge,
@@ -1004,7 +1007,10 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       });
       router.push(`/orders?id=${revision?.orderId ?? ""}`);
     },
-    onError: (error) => setFormError(error instanceof ApiError ? error.message : "Could not save the order."),
+    onError: (error, { values }) => {
+      if (error instanceof ApiError && error.body.sentAboveOrder === true) setSentAbove({ values, detail: error.message });
+      else setFormError(error instanceof ApiError ? error.message : "Could not save the order.");
+    },
   });
 
   const categories = useQuery({ queryKey: masterDataKeys.categories, queryFn: ({ signal }) => listCategories(signal) });
@@ -1144,7 +1150,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
         setFocus("reason");
         return;
       }
-      revisionSave.mutate(values);
+      revisionSave.mutate({ values });
       return;
     }
     if (!selectedCustomer) {
@@ -2253,6 +2259,17 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           </Card>
         </aside>
       </div>
+      {sentAbove ? (
+        <ConfirmDialog
+          title="Were these pieces never sent?"
+          description={`${sentAbove.detail}. If the extra pieces never went out, the sent record is corrected, they count as in stock again and the customer is not charged for them. If they did go out, cancel and give a discount instead.`}
+          confirmLabel="They were never sent, save"
+          fallbackError="Could not save the order."
+          action={() => revisionSave.mutateAsync({ values: sentAbove.values, sentWasWrong: true })}
+          onDone={() => setSentAbove(null)}
+          onClose={() => setSentAbove(null)}
+        />
+      ) : null}
     </form>
   );
 }

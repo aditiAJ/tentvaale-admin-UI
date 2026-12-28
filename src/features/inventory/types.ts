@@ -20,6 +20,8 @@ export interface MovedLineView {
   /** On a return: how many of `quantity` did not come back, and why. */
   notReturned?: number;
   notReturnedReason?: string | null;
+  /** Pieces recorded with `quantity` that an order edit found were never sent; `quantity` no longer has them. */
+  neverSent?: number;
   /** The colour that went out or came back, for a paintable item. */
   colourId?: string | null;
   colour?: string | null;

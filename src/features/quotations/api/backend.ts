@@ -346,6 +346,7 @@ export async function reviseOrder(orderId: string, request: ReviseOrderRequest):
     method: "PUT",
     body: {
       reason: request.reason,
+      sentWasWrong: request.sentWasWrong,
       deliveryCharge: request.deliveryCharge || undefined,
       transportationCharge: request.transportationCharge || undefined,
       installationCharge: request.installationCharge || undefined,
