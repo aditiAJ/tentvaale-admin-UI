@@ -282,7 +282,7 @@ export function NewStockTransferPage({
     <div className="space-y-3 pb-20 sm:space-y-4 sm:pb-0">
       <PageHeader
         title="New stock transfer"
-        description="Move stock from one warehouse to another. It arrives unplaced; nothing changes until you confirm."
+        description="It arrives unplaced. Nothing changes until you confirm."
         actions={
           <Link href="/inventory/stock-transfers" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ArrowLeft />
@@ -351,7 +351,7 @@ export function NewStockTransferPage({
               </div>
               {/* One header for every row on a wide screen; a phone labels the boxes inside each card instead. */}
               <div
-                className={cn(LINE_GRID, "hidden px-3 text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground lg:grid")}
+                className={cn(LINE_GRID, "hidden px-3 text-xs font-medium text-muted-foreground lg:grid")}
                 aria-hidden
               >
                 <span />
@@ -402,7 +402,7 @@ export function NewStockTransferPage({
           </Card>
 
           {/* The total and Review stay in reach: a bar stuck to the bottom of a phone, an ordinary row on a wide screen. */}
-          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 px-3 py-2 backdrop-blur sm:static sm:rounded-lg sm:border sm:bg-card sm:px-4 sm:py-3">
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-3 py-2 sm:static sm:rounded-lg sm:border sm:bg-card sm:px-4 sm:py-3">
             <div className="flex items-center justify-between gap-3">
               <p className="min-w-0 text-sm">
                 <strong className="tabular">{formatCount(totalUnits)}</strong>{" "}

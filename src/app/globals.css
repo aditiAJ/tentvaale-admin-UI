@@ -28,6 +28,7 @@
   --success: #256f3a;
   --warning: #8a5a00;
   --ring: #8a6220;
+  /* One corner for every box (8px); controls inside a box are a little tighter (6px). */
   --radius: 0.5rem;
 
   /*
@@ -78,29 +79,6 @@
   }
 }
 
-/* A sliding sheen for "a picture is arriving"; see FadeImg. Still for people who ask for less motion. */
-@keyframes shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-@utility shimmer {
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in oklab, var(--foreground) 9%, transparent) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -119,14 +97,22 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 4px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  /* The larger sizes are the same corner: one shape for every box on every screen. */
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
 }
 
 @layer base {
   * {
     border-color: var(--border);
+  }
+
+  /* What is scrolled to (an error message, a focused field) stops below the pinned top bar, not behind it. */
+  html {
+    scroll-padding-top: 4.5rem;
   }
 
   body {
@@ -148,42 +134,90 @@
   }
 
   /* Tabular figures everywhere money and counts are shown, so columns of
-     numbers line up digit-for-digit instead of shimmering between rows. */
+     numbers line up digit-for-digit from row to row. */
   .tabular {
     font-variant-numeric: tabular-nums;
   }
 }
 
 
-/* ---- LogoLoader: the Tentvaale mark as the page loading state ---- */
-@keyframes logo-breathe {
-  0%,
-  100% {
-    transform: scale(0.95);
-  }
-  50% {
-    transform: scale(1);
+/* Phones zoom the whole page into a field whose text is smaller than 16px. Outside the layers, so it wins over text-sm. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea {
+    font-size: 1rem;
   }
 }
-@keyframes logo-sweep {
-  from {
-    background-position: 170% 0;
+
+/*
+ * A table with the class "stacked" turns each row into a small card on a phone: two columns of labelled values
+ * (`data-label`), with `data-wide` cells running the full width. It is the same elements either way, so nothing is
+ * said twice. Outside the layers, so that it wins over the cells' own padding and alignment.
+ */
+@media (max-width: 639px) {
+  table.stacked,
+  table.stacked > tbody {
+    display: block;
   }
-  to {
-    background-position: -70% 0;
+  table.stacked > thead {
+    display: none;
+  }
+  /* A table that can be sorted keeps its sortable headings, as a row of buttons above the cards. */
+  table.stacked > thead:has(th[aria-sort]) {
+    display: block;
+  }
+  table.stacked > thead:has(th[aria-sort]) > tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    padding: 0 1rem;
+  }
+  table.stacked > thead > tr > th {
+    display: none;
+  }
+  table.stacked > thead > tr > th[aria-sort] {
+    display: flex;
+    align-items: center;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+  }
+  table.stacked > thead > tr > th[aria-sort] > button {
+    flex-direction: row;
+  }
+  table.stacked > thead:has(th[aria-sort]) {
+    border-bottom: 1px solid var(--border);
+  }
+  table.stacked > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+  table.stacked > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  table.stacked > tbody > tr > td[data-wide] {
+    grid-column: 1 / -1;
+  }
+  table.stacked > tbody > tr > td:empty {
+    display: none;
+  }
+  table.stacked > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--muted-foreground);
   }
 }
-@keyframes logo-glow {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 0.75;
-    transform: scale(1.05);
-  }
-}
+
+/* ---- LogoLoader: the thin bar under the Tentvaale mark while a page loads ---- */
 @keyframes logo-bar {
   0% {
     transform: translateX(-120%);
@@ -191,30 +225,6 @@
   100% {
     transform: translateX(320%);
   }
-}
-.logo-loader-mark {
-  animation: logo-breathe 2.2s ease-in-out infinite;
-}
-.logo-loader-glow {
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--primary) 45%, transparent), transparent);
-  animation: logo-glow 2.2s ease-in-out infinite;
-}
-/* The logo is the stencil (set inline, see LOGO_MASK), so the light only falls on its own pixels. */
-.logo-loader-sheen {
-  -webkit-mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-  background-image: linear-gradient(
-    105deg,
-    transparent 30%,
-    color-mix(in oklab, var(--primary) 35%, white) 50%,
-    transparent 70%
-  );
-  background-size: 250% 100%;
-  animation: logo-sweep 1.8s ease-in-out infinite;
 }
 .logo-loader-bar {
   position: relative;
@@ -235,13 +245,7 @@
   animation: logo-bar 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .logo-loader-mark,
-  .logo-loader-glow,
-  .logo-loader-sheen,
   .logo-loader-bar::after {
     animation: none;
-  }
-  .logo-loader-sheen {
-    display: none;
   }
 }

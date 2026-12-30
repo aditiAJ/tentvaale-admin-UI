@@ -59,7 +59,7 @@ export function PlannerApplicationsPanel({ canWrite }: { canWrite: boolean }) {
               <p className="text-xs text-muted-foreground">
                 {application.customerName ?? `Customer ${application.customerId}`}
                 {application.yearsInBusiness ? ` · ${application.yearsInBusiness} years` : ""}
-                {` · submitted ${new Date(application.submittedAt).toLocaleDateString()}`}
+                {` · submitted ${new Date(application.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`}
               </p>
               {application.about ? <p className="mt-1 text-xs">{application.about}</p> : null}
             </div>

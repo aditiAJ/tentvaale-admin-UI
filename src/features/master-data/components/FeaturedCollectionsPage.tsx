@@ -76,7 +76,7 @@ export function FeaturedCollectionsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Featured collections"
-        description="Curated premium selections of products, showcased on the storefront."
+        description="Shown on the storefront."
         actions={newButton}
       />
 

@@ -23,7 +23,7 @@ export function AccessHeadings() {
   return (
     <div
       aria-hidden="true"
-      className={cn("hidden border-x border-transparent px-3 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase", ROW)}
+      className={cn("hidden border-x border-transparent px-3 text-xs font-semibold text-muted-foreground", ROW)}
     >
       <span>Module</span>
       {COLUMNS.map((column) => (
@@ -94,7 +94,7 @@ export function AccessBoxes({
     <div className="space-y-3">
       {groups.map((group) => (
         <section key={group} className="overflow-hidden rounded-lg border border-border">
-          <h4 className="bg-muted/70 px-3 py-2 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase">
+          <h4 className="bg-muted/70 px-3 py-2 text-xs font-semibold text-muted-foreground">
             {group}
           </h4>
 

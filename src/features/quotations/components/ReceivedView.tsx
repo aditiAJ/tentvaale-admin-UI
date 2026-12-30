@@ -4,7 +4,7 @@ import { useQuotationRights } from "@/features/quotations/rights";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, CalendarDays, CheckCircle2, Circle, Inbox, Layers, MapPin, MessageSquareWarning, Package, Pencil, Users } from "lucide-react";
+import { AlertCircle, CalendarDays, CheckCircle2, Circle, Inbox, Layers, MapPin, Package, Pencil, Users } from "lucide-react";
 import { getQuotationPlan, quotationKeys } from "@/features/quotations/api";
 import type { QuotationView } from "@/features/quotations/types";
 import { discountSuffix } from "@/features/quotations/discount";
@@ -98,7 +98,7 @@ export function ReceivedCards({ quotations, hrefFor }: { quotations: QuotationVi
                   {revising ? `Asked ${ago(q.changeRequestedAt)}` : `Received ${ago(q.createdAt)}`}
                 </span>
                 <span className="text-right">
-                  <span className="block text-[0.7rem] text-muted-foreground">Estimated total</span>
+                  <span className="block text-xs text-muted-foreground">Estimated total</span>
                   <span className="tabular text-base font-semibold">{formatMoney(q.totalAmount)}</span>
                 </span>
               </div>
@@ -167,29 +167,22 @@ export function ReceivedDetail({ quotation: q, actions }: { quotation: Quotation
 
   return (
     <div className="space-y-4">
-      <Card className="border-primary/40 p-5">
-        <div className="flex flex-wrap items-start gap-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            {revising ? <MessageSquareWarning className="size-5" /> : <Inbox className="size-5" />}
-          </span>
-          <div className="min-w-0 flex-1 space-y-1">
+      <Card className="border-primary/40 p-4 sm:p-5">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{revising ? `${q.customerName} asked for changes` : `New request from ${q.customerName}`}</h2>
               <Badge variant={revising ? "destructive" : "warning"}>{revising ? "Changes asked" : "New"}</Badge>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm break-words text-muted-foreground">
               <span className="font-mono">{q.quotationNumber}</span>
               {q.customerEmail ? ` · ${q.customerEmail}` : ""}
               {" · "}
               {revising ? `asked ${formatDateTime(q.changeRequestedAt)}` : `received ${formatDateTime(q.createdAt)}`}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {revising
-                ? "Revise the price and send it again. The earlier version stays on record."
-                : "Check what they asked for, set the deposit and any delivery charge or discount, then send it back priced."}
-            </p>
+            {revising ? (
+              <p className="text-sm text-muted-foreground">Revise the price and send it again. The earlier version stays on record.</p>
+            ) : null}
           </div>
-        </div>
         {revising ? (
           <blockquote className="mt-4 rounded-lg border-l-4 border-primary bg-muted/50 px-4 py-3 text-sm leading-6">{q.changeRequestNote}</blockquote>
         ) : null}
@@ -201,9 +194,9 @@ export function ReceivedDetail({ quotation: q, actions }: { quotation: Quotation
 
       <RepaintNotice quotation={q} />
 
-      <Card className="space-y-4 p-5">
+      <Card className="space-y-4 p-4 sm:p-5">
         <h3 className="text-sm font-semibold">The event</h3>
-        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
           <div>
             <dt className="text-xs text-muted-foreground">Event</dt>
             <dd className="mt-0.5 text-sm font-medium">{p?.name ?? "—"}</dd>
@@ -234,7 +227,7 @@ export function ReceivedDetail({ quotation: q, actions }: { quotation: Quotation
         {editingDate ? <EventDateDialog quotation={q} onClose={() => setEditingDate(false)} /> : null}
       </Card>
 
-      <Card className="space-y-3 p-5">
+      <Card className="space-y-3 p-4 sm:p-5">
         <h3 className="text-sm font-semibold">Price</h3>
         <PriceGrid quotation={q} />
       </Card>

@@ -379,7 +379,7 @@ function Section<T>({
   const hidden = total - shown.length;
   return (
     <section className="space-y-1.5" aria-label={`${title} in the file`}>
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         {title} ({total})
       </h3>
       {shown.length === 0 ? (

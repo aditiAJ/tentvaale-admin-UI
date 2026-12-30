@@ -119,7 +119,7 @@ export function UsersPage() {
     <div className="space-y-4">
       <PageHeader
         title="Users"
-        description="Back-office accounts in your company. Each person can do what is ticked for them."
+        description="Each person can do what is ticked for them."
         actions={
           canWrite ? (
             <Button onClick={() => setCreating(true)}>
@@ -137,7 +137,7 @@ export function UsersPage() {
           </p>
         ) : null}
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead className="bg-muted/50">
               <tr>
                 <TH className="pl-4">User</TH>
@@ -160,7 +160,7 @@ export function UsersPage() {
 
                 return (
                   <TR key={user.id} className={user.active ? undefined : "opacity-60"}>
-                    <TD className="py-3 pl-4">
+                    <TD data-wide className="py-3 pl-4">
                       <div className="flex items-center gap-3">
                         <span
                           aria-hidden="true"
@@ -180,7 +180,7 @@ export function UsersPage() {
                         </div>
                       </div>
                     </TD>
-                    <TD className="py-3">
+                    <TD data-label="Role" className="py-3">
                       <span
                         title={ROLE_DESCRIPTIONS[user.role]}
                         className={cn(
@@ -192,7 +192,7 @@ export function UsersPage() {
                         {roleLabel(user.role)}
                       </span>
                     </TD>
-                    <TD className="py-3">
+                    <TD data-wide data-label="Access" className="py-3 max-sm:order-1">
                       {isAdmin ? (
                         <span className="text-sm font-medium">Full access</span>
                       ) : allBoxes.size === 0 ? (
@@ -222,7 +222,7 @@ export function UsersPage() {
                         <Badge variant="default">Inactive</Badge>
                       )}
                     </TD>
-                    <TD className="py-3 pr-4">
+                    <TD data-wide className="py-3 pr-4 max-sm:order-2">
                       <div className="flex justify-end gap-1">
                         <Button
                           variant="outline"
@@ -307,7 +307,7 @@ export function UsersPage() {
         open={deactivating !== null}
         onClose={() => setDeactivating(null)}
         title={`Deactivate ${deactivating?.username ?? ""}?`}
-        description="They lose access on their next request, because login and token checks both require an active account."
+        description="They lose access straight away and cannot sign in until reactivated."
         footer={
           <>
             <Button variant="outline" onClick={() => setDeactivating(null)}>

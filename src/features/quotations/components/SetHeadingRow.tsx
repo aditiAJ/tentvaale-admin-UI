@@ -38,7 +38,7 @@ export function SetHeadingRow({
   const money = (amount: number) => formatMoney({ amount, currency: "INR" });
   return (
     <TR className="bg-muted/40">
-      {before ? <TD colSpan={before} /> : null}
+      {before ? <TD colSpan={before} className="max-sm:px-0!" /> : null}
       <TD colSpan={between}>
         <span className="font-medium">Mini Bundle: {name}</span>
         <span className="block text-xs text-muted-foreground">

@@ -86,7 +86,7 @@ export function StockTransfersPage() {
     <div className="space-y-4">
       <PageHeader
         title="Stock transfers"
-        description="Stock moved from one warehouse to another, newest first. A transfer is final once confirmed."
+        description="A transfer is final once confirmed."
         actions={
           canTransfer ? (
             <Link href="/inventory/stock-transfers/new" className={buttonVariants()}>
@@ -200,7 +200,7 @@ export function StockTransfersPage() {
 
       <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <TH>Transfer</TH>
@@ -228,7 +228,7 @@ export function StockTransfersPage() {
                       if (!(event.target instanceof Element && event.target.closest("a"))) router.push(href);
                     }}
                   >
-                    <TD className="whitespace-nowrap">
+                    <TD data-wide className="whitespace-nowrap">
                       <Link
                         href={href}
                         className="font-mono text-sm font-medium hover:underline"
@@ -238,12 +238,12 @@ export function StockTransfersPage() {
                       </Link>
                       <span className="tabular block text-xs text-muted-foreground">{formatWhen(t.transferredAt)}</span>
                     </TD>
-                    <TD className="whitespace-nowrap">
+                    <TD data-wide className="sm:whitespace-nowrap">
                       {t.fromWarehouseName}
                       <ArrowRight className="mx-1.5 inline size-3.5 text-muted-foreground" aria-label="to" />
                       {t.toWarehouseName}
                     </TD>
-                    <TD className="max-w-80">
+                    <TD data-wide data-label="What moved" className="sm:max-w-80">
                       {shown.length ? (
                         <>
                           <span className="block truncate">{shown.join(", ")}</span>
@@ -259,9 +259,9 @@ export function StockTransfersPage() {
                         </span>
                       )}
                     </TD>
-                    <TD className="tabular text-right font-semibold">{formatCount(t.units)}</TD>
-                    <TD className="text-muted-foreground">{t.transferredBy ?? "—"}</TD>
-                    <TD>
+                    <TD data-label="Units" className="tabular text-right font-semibold">{formatCount(t.units)}</TD>
+                    <TD data-label="By" className="text-muted-foreground">{t.transferredBy ?? "—"}</TD>
+                    <TD className="max-sm:hidden!">
                       <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
                     </TD>
                   </TR>

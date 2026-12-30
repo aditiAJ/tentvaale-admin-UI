@@ -74,7 +74,7 @@ function CalculationList() {
     <div className="space-y-4">
       <PageHeader
         title="Infra calculations"
-        description="Materials worked out from quotation lines (Work out materials on a mandap, stage, panelling or truss line). Saving holds no stock; a calculation holds its stock once it is allocated, until it is released or its order is cancelled."
+        description="Saving holds no stock. Stock is held once a calculation is allocated, until it is released or its order is cancelled."
       />
       <Card>
         <TableWrapper>

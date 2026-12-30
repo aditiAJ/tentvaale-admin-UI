@@ -74,7 +74,7 @@ function PolicyEditor({ policy }: { policy: Policy }) {
   });
 
   return (
-    <section className="space-y-3 rounded-lg border border-border p-4">
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{LABEL[policy.kind]}</h2>
         <span className="text-xs text-muted-foreground">

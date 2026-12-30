@@ -67,7 +67,7 @@ function OutsourcingList() {
     <div className="space-y-4">
       <PageHeader
         title="Outsourcing quotations"
-        description="Requests to rental suppliers for what infra calculations are short of. Made from a saved calculation; nothing is sent by itself."
+        description="Made from a saved calculation. Nothing is sent by itself."
       />
       <Card>
         <TableWrapper>

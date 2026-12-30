@@ -191,7 +191,7 @@ export function DispatchPrintPage({
         </nav>
       ) : null}
 
-      <p className="text-xs text-muted-foreground">{theme === "dark" ? "Dark" : "Light"} edition, following the back office theme.</p>
+      <p className="text-xs text-muted-foreground">The PDF uses the {theme === "dark" ? "dark" : "light"} theme you are in.</p>
 
       {failed ? <Alert tone="error" title={`The PDF could not be made: ${failed}`} /> : null}
       {current && pdf && pdf.missing > 0 ? (

@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { KeyRound, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { changeUserAccess, createUser, getAccessOptions, userKeys } from "@/features/users/api";
 import { ROLE_ORDER, changesFromDefault, requiresOf, tick, untick } from "@/features/users/access";
@@ -198,7 +198,7 @@ function UserForm({ user, options, onClose }: { user?: AdminUserView; options: A
                         setValue("password", generatePassword(), { shouldValidate: true })
                       }
                     >
-                      <Sparkles />
+                      <KeyRound />
                       Generate
                     </Button>
                   </div>

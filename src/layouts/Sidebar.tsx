@@ -48,7 +48,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
       aria-label="Back office"
       onScroll={hideTip}
       className={cn(
-        "flex h-full flex-col gap-5 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "relative flex h-full flex-col gap-5 overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         collapsed ? "p-2" : "p-3",
       )}
     >
@@ -61,7 +61,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
               <div aria-hidden="true" className="mx-2 border-t border-border" />
             </>
           ) : (
-            <p className="px-2 text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">
+            <p className="px-2 text-xs font-medium text-muted-foreground">
               {section.label}
             </p>
           )}

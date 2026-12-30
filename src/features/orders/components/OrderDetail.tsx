@@ -35,7 +35,7 @@ import { RecordMovementDialog } from "@/features/inventory/components/RecordMove
 import { DispatchWorkspace } from "@/features/orders/challans/DispatchWorkspace";
 import { liveChallans, useChallanBoard } from "@/features/orders/challans/api";
 import { depositKeys, getDepositByOrder } from "@/features/deposits/api";
-import { ALLOWED_NEXT, type DepositLedgerView } from "@/features/deposits/types";
+import { ALLOWED_NEXT, DEPOSIT_STATUS_LABEL, type DepositLedgerView } from "@/features/deposits/types";
 import {
   SettleDepositDialog,
   type SettleAction,
@@ -49,6 +49,7 @@ import { MediaThumb, useLineMedia } from "@/features/master-data";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { statusLabel } from "@/lib/format";
 import { BackButton } from "@/components/back-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,13 +57,10 @@ import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PHONE_HIDDEN, Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { UnitTag, unitFromWire, useProductUnits } from "@/features/master-data/units";
 
 const FLOW: OrderStatus[] = ["CONFIRMED", "DISPATCHED", "INSTALLATION", "RETURNED", "COMPLETED"];
-
-const title = (status: string) =>
-  status.charAt(0) + status.slice(1).replace("_", " ").toLowerCase();
 
 /** The deposit transition a settle button takes, named as the deposits screen names it. */
 const SETTLE_FOR: Record<string, { action: SettleAction; label: string }> = {
@@ -213,7 +211,7 @@ function OrderWorkspace({ order }: { order: OrderView }) {
                 variant={ORDER_STATUS_VARIANT[order.status]}
                 title={ORDER_STATUS_MEANING[order.status]}
               >
-                {order.status}
+                {statusLabel(order.status)}
               </Badge>
             </div>
             <p className="font-mono text-sm">{order.orderNumber}</p>
@@ -282,7 +280,7 @@ function OrderWorkspace({ order }: { order: OrderView }) {
             onSettle={setSettling}
           />
 
-          <dl className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 lg:grid-cols-4">
             <div>
               <dt className="text-xs text-muted-foreground">Event date</dt>
               <dd className="tabular mt-0.5 flex items-center gap-1 text-lg font-semibold">
@@ -307,7 +305,7 @@ function OrderWorkspace({ order }: { order: OrderView }) {
               </dd>
               {deposit.data ? (
                 <Badge variant={DEPOSIT_VARIANT[deposit.data.status]} className="mt-1">
-                  {deposit.data.status.replace("_", " ")}
+                  {DEPOSIT_STATUS_LABEL[deposit.data.status]}
                 </Badge>
               ) : null}
             </div>
@@ -371,7 +369,7 @@ function OrderWorkspace({ order }: { order: OrderView }) {
       ) : (
         <>
       {details.data && (details.data.venue || (canEditVenue && quotation.data)) ? (
-        <Card className="space-y-3 p-5">
+        <Card className="space-y-3 p-4 sm:p-5">
           <h3 className="text-sm font-semibold">Event</h3>
           <VenueRow venue={details.data.venue} onEdit={canEditVenue && quotation.data ? () => setEditingVenue(true) : undefined} />
         </Card>
@@ -401,12 +399,12 @@ function OrderWorkspace({ order }: { order: OrderView }) {
               </p>
             ) : null}
             {deposit.data ? (
-              <dl className="grid gap-4 sm:grid-cols-4">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
                 <div>
                   <dt className="text-xs text-muted-foreground">Status</dt>
                   <dd className="mt-1">
                     <Badge variant={DEPOSIT_VARIANT[deposit.data.status]}>
-                      {deposit.data.status.replace("_", " ")}
+                      {DEPOSIT_STATUS_LABEL[deposit.data.status]}
                     </Badge>
                   </dd>
                 </div>
@@ -643,12 +641,8 @@ function NextStep({
       <div className="flex min-w-0 items-center gap-3">
         <span
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
-            cancelled
-              ? "bg-destructive/10 text-destructive"
-              : done
-                ? "bg-muted text-muted-foreground"
-                : "bg-primary/10 text-primary",
+            "shrink-0 [&_svg]:size-5",
+            cancelled ? "text-destructive" : done ? "text-muted-foreground" : "text-primary",
           )}
           aria-hidden="true"
         >
@@ -762,7 +756,7 @@ function OrderProgress({ status }: { status: OrderStatus }) {
                 state === "upcoming" && "text-muted-foreground",
               )}
             >
-              {title(step)}
+              {statusLabel(step)}
               <span className="sr-only">, {STAGE_STATE_LABEL[state]}</span>
             </span>
           </li>
@@ -857,11 +851,11 @@ function OrderLines({
           <tr>
             <TH>Item</TH>
             <TH className="text-right">Qty</TH>
-            <TH className="text-right">Days</TH>
+            <TH className={cn("text-right", PHONE_HIDDEN)}>Days</TH>
             {fulfilment ? (
               <>
-                <TH className="text-right">Dispatched</TH>
-                <TH className="text-right">Returned</TH>
+                <TH className={cn("text-right", PHONE_HIDDEN)}>Dispatched</TH>
+                <TH className={cn("text-right", PHONE_HIDDEN)}>Returned</TH>
               </>
             ) : null}
             <TH className="text-right">Amount</TH>
@@ -896,6 +890,10 @@ function OrderLines({
                       {!line.productId ? <Badge className="ml-1.5 align-middle">One-time</Badge> : null}
                       {line.paint ? <Badge className="ml-1.5 align-middle">{line.paint.colour}</Badge> : null}
                       {line.remark ? <span className="block text-xs italic text-muted-foreground">{line.remark}</span> : null}
+                      <span className="tabular block text-xs text-muted-foreground sm:hidden">
+                        {line.rentalDays} {line.rentalDays === 1 ? "day" : "days"}
+                        {progress ? ` · ${progress.dispatched} dispatched · ${progress.returned} returned` : ""}
+                      </span>
                     </div>
                   </div>
                 </TD>
@@ -903,11 +901,11 @@ function OrderLines({
                   {line.quantity}
                   {line.productId ? <UnitTag unit={line.rateType ? unitFromWire(line.rateType) : unitOf(line.productId)} /> : null}
                 </TD>
-                <TD className="text-right tabular">{line.rentalDays}</TD>
+                <TD className={cn("text-right tabular", PHONE_HIDDEN)}>{line.rentalDays}</TD>
                 {fulfilment ? (
                   <>
-                    <TD className="text-right tabular">{progress?.dispatched ?? ""}</TD>
-                    <TD className="text-right tabular">{progress?.returned ?? ""}</TD>
+                    <TD className={cn("text-right tabular", PHONE_HIDDEN)}>{progress?.dispatched ?? ""}</TD>
+                    <TD className={cn("text-right tabular", PHONE_HIDDEN)}>{progress?.returned ?? ""}</TD>
                   </>
                 ) : null}
                 <TD className="text-right tabular font-medium">

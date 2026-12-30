@@ -50,9 +50,9 @@ const SECTIONS: { key: SectionKey; label: string; icon: LucideIcon; description:
     key: "company",
     label: "Company settings",
     icon: Building2,
-    description: "Your business details, tax, bank account, document numbers and policies. Quotations, invoices and receipts all print from here.",
+    description: "Quotations, invoices and receipts print from these details.",
   },
-  { key: "general", label: "General settings", icon: SlidersHorizontal, description: "How the back office looks for you, your password, and the product options (mood, theme, colours, occasions) the product form offers." },
+  { key: "general", label: "General settings", icon: SlidersHorizontal, description: "Your own preferences, and the options the product form offers." },
 ];
 
 const TABS: { key: TabKey; label: string; hint: string; icon: LucideIcon }[] = [
@@ -172,8 +172,8 @@ export function SettingsPage() {
       {section === "company" && canCompany && company.data ? <Readiness company={company.data} onGo={(tab) => router.replace(`/settings?tab=${tab}`)} /> : null}
 
       {section === "company" ? (
-      <div className="grid items-start gap-5 lg:grid-cols-[260px_1fr]">
-        <nav aria-label="Settings sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+      <div className="grid items-start gap-4 lg:grid-cols-[230px_1fr] lg:gap-6">
+        <nav aria-label="Settings sections" className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] lg:flex-col lg:gap-0.5 lg:overflow-visible lg:py-0 [&::-webkit-scrollbar]:hidden">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -183,8 +183,8 @@ export function SettingsPage() {
                 onClick={() => router.replace(`/settings?tab=${tab.key}`)}
                 aria-current={active === tab.key ? "page" : undefined}
                 className={cn(
-                  "flex shrink-0 items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors lg:w-full",
-                  active === tab.key ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/40",
+                  "flex shrink-0 items-start gap-2.5 rounded-md border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 lg:w-full lg:border-transparent",
+                  active === tab.key ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted lg:bg-transparent",
                 )}
               >
                 <Icon className={cn("mt-0.5 size-4 shrink-0", active === tab.key ? "text-primary" : "text-muted-foreground")} />
@@ -491,7 +491,7 @@ function CompanyTabs({ initial, tab }: { initial: CompanyProfile; tab: "profile"
       ) : null}
 
       {canWrite ? (
-        <div className="sticky bottom-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+        <div className="sticky bottom-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-md">
           <p className="text-xs text-muted-foreground">
             {dirty ? "You have unsaved changes (across all the business tabs)." : "Everything is saved."}
           </p>

@@ -22,6 +22,7 @@ import { skuImage } from "@/features/master-data/variants";
 import { telUrl, whatsappUrl } from "@/features/master-data/supplierUtils";
 import { useCan } from "@/features/auth";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -157,7 +158,6 @@ function SupplierList() {
     <div className="space-y-4">
       <PageHeader
         title="Suppliers"
-        description="Outside rental partners you can draw stock from when your own runs out."
         actions={
           canAdd ? (
             <Button onClick={() => setCreating(true)}>
@@ -169,28 +169,21 @@ function SupplierList() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+        <FilterRow aria-label="Show">
           {STATUSES.map((s) => (
-            <button
+            <FilterChip
               key={s.id}
-              type="button"
-              aria-pressed={status === s.id}
+              active={status === s.id}
+              count={data ? counts[s.id] : undefined}
               onClick={() => {
                 setStatus(s.id);
                 setPage(1);
               }}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                status === s.id
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted",
-              )}
             >
               {s.label}
-              {data ? <span className="tabular ml-1.5 text-muted-foreground">{counts[s.id]}</span> : null}
-            </button>
+            </FilterChip>
           ))}
-        </div>
+        </FilterRow>
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -208,7 +201,7 @@ function SupplierList() {
 
       <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <SortHeader label="Supplier" column="name" sort={sort} onSort={onSort} />
@@ -240,7 +233,7 @@ function SupplierList() {
                           router.push(supplierHref(supplier.id));
                         }}
                       >
-                        <TD>
+                        <TD data-wide className="sm:max-xl:min-w-44">
                           <Link
                             href={supplierHref(supplier.id)}
                             className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline"
@@ -252,7 +245,7 @@ function SupplierList() {
                             <span className="block text-xs text-muted-foreground">{supplier.contactPerson}</span>
                           ) : null}
                         </TD>
-                        <TD className="text-xs">
+                        <TD data-wide className="text-xs">
                           {supplier.phone || supplier.email ? (
                             <div className="space-y-0.5">
                               {supplier.phone ? (
@@ -298,20 +291,20 @@ function SupplierList() {
                             dash
                           )}
                         </TD>
-                        <TD className="text-xs">
+                        <TD data-label="Location" className="text-xs">
                           {supplier.city || supplier.state
                             ? [supplier.city, supplier.state].filter(Boolean).join(", ")
                             : dash}
                         </TD>
-                        <TD className="tabular whitespace-nowrap">
+                        <TD data-label="Lead time" className="tabular whitespace-nowrap">
                           {supplier.leadTimeDays == null
                             ? dash
                             : supplier.leadTimeDays === 0
                               ? "Same day"
                               : `${supplier.leadTimeDays} ${supplier.leadTimeDays === 1 ? "day" : "days"}`}
                         </TD>
-                        <TD>
-                          <div className="flex items-center gap-2">
+                        <TD data-wide data-label="Products">
+                          <div className="flex items-center gap-2 max-sm:flex-wrap">
                             {mine.slice(0, SHOWN).map((entry) => {
                               const product = productById.get(entry.productId);
                               return (
@@ -319,7 +312,7 @@ function SupplierList() {
                                   key={entry.productId}
                                   href={supplierHref(supplier.id)}
                                   title={product?.name}
-                                  className="flex w-52 shrink-0 items-center gap-2 rounded-lg border border-border bg-background p-1.5 transition-colors hover:border-primary"
+                                  className="flex w-52 shrink-0 items-center max-sm:w-full gap-2 rounded-lg border border-border bg-background p-1.5 transition-colors hover:border-primary"
                                 >
                                   <SkuThumb src={skuImage(product, entry.variantId)} className="size-11" />
                                   <span className="min-w-0">
@@ -354,7 +347,7 @@ function SupplierList() {
                             {mine.length ? null : dash}
                           </div>
                         </TD>
-                        <TD>
+                        <TD data-wide>
                           <div className="flex justify-end gap-1">
                             {canEdit ? (
                               <Button

@@ -1369,8 +1369,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
             <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">
               {selectedCustomer.email ? `${selectedCustomer.email} · ` : ""}
               {selectedCustomer.accountType === "EVENT_PLANNER" ? "Event planner" : "Customer"}
-              {selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""} ·{" "}
-              <span className="font-mono">{selectedCustomer.id}</span>
+              {selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}
               {plannerPercent ? (
                 <span className="ml-1 font-medium text-foreground"> · quoted at the wholesale rate ({plannerPercent}% planner discount)</span>
               ) : null}
@@ -1596,7 +1595,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
                     </div>
                   ) : null}
                   {startsSection ? (
-                    <div className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-primary uppercase">
+                    <div className="px-4 pt-3 pb-1 text-xs font-semibold text-primary">
                       {section || "Other items"}
                     </div>
                   ) : null}

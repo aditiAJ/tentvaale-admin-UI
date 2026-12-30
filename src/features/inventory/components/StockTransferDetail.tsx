@@ -23,7 +23,7 @@ function End({ role, name, warehouseId, note }: { role: string; name: string; wa
       href={`/master-data/warehouses?id=${warehouseId}`}
       className="group min-w-0 flex-1 rounded-lg border border-border bg-muted/30 px-4 py-3 transition-colors hover:border-primary/50"
     >
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{role}</p>
+      <p className="text-xs font-medium text-muted-foreground">{role}</p>
       <p className="mt-0.5 flex items-center gap-1.5 truncate text-base font-semibold group-hover:underline">
         <Warehouse className="size-4 shrink-0 text-muted-foreground" />
         {name}
@@ -85,7 +85,7 @@ export function StockTransferDetail({ id }: { id: string }) {
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Stock transfer</p>
+            <p className="text-xs font-medium text-muted-foreground">Stock transfer</p>
             <h1 className="flex flex-wrap items-center gap-2 font-mono text-2xl font-semibold">
               {data.transferNumber}
               <Badge variant="success" className="font-sans">
@@ -93,7 +93,7 @@ export function StockTransferDetail({ id }: { id: string }) {
               </Badge>
             </h1>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right">
             <p className="tabular text-2xl font-semibold leading-tight">{formatCount(data.units)}</p>
             <p className="text-sm text-muted-foreground">
               units moved · {lineCount} product{lineCount === 1 ? "" : "s"}

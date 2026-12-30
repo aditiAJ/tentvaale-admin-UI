@@ -25,8 +25,8 @@ export const ORDER_STATUS_MEANING: Record<OrderStatus, string> = {
   DISPATCHED: "Goods are out with the customer.",
   INSTALLATION: "Goods are being installed at the venue. Record the return once they are back.",
   RETURNED: "Everything dispatched has come back. Settle the deposit to complete it.",
-  COMPLETED: "Returned and the deposit settled. Terminal.",
-  CANCELLED: "Cancelled before dispatch. Terminal.",
+  COMPLETED: "Returned and the deposit settled.",
+  CANCELLED: "Cancelled before dispatch.",
 };
 
 /** Mirrors com.tentvaale.ordermgmt.api.OrderLineView — copied verbatim from

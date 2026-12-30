@@ -272,7 +272,7 @@ export function DispatchWorkspace({ order, venue }: { order: OrderView; venue: s
       ) : null}
 
       {step !== "vehicle" && tickedPieces > 0 && canPick ? (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/50 bg-card/95 p-3 shadow-lg backdrop-blur sm:gap-3">
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/50 bg-card p-3 shadow-md sm:gap-3">
           <p className="mr-auto text-sm">
             <strong>{tickedItems}</strong> {tickedItems === 1 ? "product" : "products"} · <strong>{tickedPieces}</strong> pieces ticked
             {tickedLists > 1 ? <span className="text-muted-foreground"> from {tickedLists} lists</span> : null}
@@ -452,7 +452,7 @@ function ListCard({
       <button type="button" onClick={onOpen} className="flex flex-1 items-start gap-3 p-4 text-left">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">{icon}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-xs font-medium tracking-wide text-muted-foreground uppercase">Dispatch list</span>
+          <span className="block text-xs font-medium text-muted-foreground">Dispatch list</span>
           <span className="block font-semibold">{title}</span>
           <span className="block text-sm text-muted-foreground">{detail}</span>
           {ticked ? (

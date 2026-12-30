@@ -160,7 +160,7 @@ function Group({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 rounded text-left text-[0.7rem] font-semibold tracking-wider uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center justify-between gap-2 rounded text-left text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex items-center gap-2">
           {title}

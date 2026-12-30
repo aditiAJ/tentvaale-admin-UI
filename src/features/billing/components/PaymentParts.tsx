@@ -22,7 +22,7 @@ import {
   type PaymentStatus,
 } from "@/features/billing/api";
 import { ApiError } from "@/services/api-client";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +45,7 @@ export const apiMessage = (e: unknown, fallback: string) => (e instanceof ApiErr
 export function PaymentStatusCell({ payment }: { payment: Payment }) {
   return (
     <>
-      <Badge variant={STATUS_VARIANT[payment.status]}>{STATUS_LABEL[payment.status].toLowerCase()}</Badge>
+      <Badge variant={STATUS_VARIANT[payment.status]}>{STATUS_LABEL[payment.status]}</Badge>
       {payment.receiptNumber ? (
         <div className={payment.status === "VOIDED" ? "text-xs text-muted-foreground line-through" : "text-xs text-muted-foreground"}>
           {payment.receiptNumber}
@@ -367,6 +367,7 @@ function formatChange(field: string, value: string | null): string {
   if (field === "mode") return MODE_LABEL[value as PaymentMode] ?? value;
   if (field === "amount") return formatMoney({ amount: value, currency: "INR" });
   if (field === "proofUrl") return "a photo";
+  if (field === "paidOn") return formatDate(value);
   return value;
 }
 

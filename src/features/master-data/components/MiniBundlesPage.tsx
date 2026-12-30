@@ -23,6 +23,7 @@ import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { BackButton } from "@/components/back-button";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -148,7 +149,7 @@ export function MiniBundlesPage() {
       <BackButton fallback="/master-data/bundles" label="Bundles" />
       <PageHeader
         title="Mini Bundles"
-        description="Ready-made sets of your products, sold as one item in the product list. They hold no stock of their own."
+        description="Sold as one item. They hold no stock of their own."
         actions={
           canAdd ? (
             <Button onClick={() => setCreating(true)}>
@@ -170,24 +171,13 @@ export function MiniBundlesPage() {
             className="h-9 w-full rounded-md border border-border bg-background pr-3 pl-8 text-sm outline-none transition-colors hover:border-primary/40 focus:border-primary focus-visible:ring-2 focus-visible:ring-ring/50"
           />
         </div>
-        <div role="group" aria-label="Status" className="inline-flex flex-wrap rounded-md border border-border bg-card p-0.5">
+        <FilterRow aria-label="Status">
           {STATUS_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setStatus(option.value)}
-              aria-pressed={status === option.value}
-              className={cn(
-                "h-8 rounded px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                status === option.value
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
+            <FilterChip key={option.value} active={status === option.value} onClick={() => setStatus(option.value)}>
               {option.label}
-            </button>
+            </FilterChip>
           ))}
-        </div>
+        </FilterRow>
         <SortSelect value={sort} onChange={setSort} />
         <p className="text-xs text-muted-foreground tabular" aria-live="polite">
           {isPending ? "Loading…" : `${visible.length} of ${data?.length ?? 0} Mini Bundles`}
@@ -330,7 +320,7 @@ export function MiniBundlesPage() {
                   ) : null}
 
                   <div className="rounded-lg border border-border bg-background p-2.5">
-                    <p className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <p className="mb-1.5 text-xs font-semibold text-muted-foreground">
                       What&apos;s inside
                     </p>
                     <ul className="space-y-1.5">

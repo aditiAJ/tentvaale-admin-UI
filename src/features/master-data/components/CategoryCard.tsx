@@ -223,7 +223,7 @@ export function CategoryCard({
       <div className="relative">
         <MediaThumb media={cover} className="aspect-video h-auto w-full rounded-none border-0 border-b" />
         <div className="pointer-events-none absolute right-3 bottom-3 left-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-medium text-white tabular backdrop-blur-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white tabular">
             <Layers className="size-3.5" aria-hidden="true" />
             {count} sub-{count === 1 ? "category" : "categories"}
           </span>

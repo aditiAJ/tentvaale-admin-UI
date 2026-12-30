@@ -1,17 +1,15 @@
+import { Suspense } from "react";
 import { DepositsPage } from "@/features/deposits";
 import { RequirePermission } from "@/components/require-permission";
 
 /** `?orderId=` opens straight onto one order's deposit — the order screen links here. */
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  const { orderId } = await searchParams;
-
+export default function Page() {
   return (
     <RequirePermission permission="DEPOSIT_VIEW">
-      <DepositsPage initialOrderId={typeof orderId === "string" ? orderId : ""} />
+      {/* useSearchParams needs a Suspense boundary above it. */}
+      <Suspense>
+        <DepositsPage />
+      </Suspense>
     </RequirePermission>
   );
 }

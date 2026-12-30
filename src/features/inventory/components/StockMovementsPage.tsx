@@ -16,6 +16,7 @@ import { RecordMovementDialog } from "@/features/inventory/components/RecordMove
 import { listProducts, listWarehouses, masterDataKeys } from "@/features/master-data/api";
 import { useCan } from "@/features/auth";
 import { PageHeader } from "@/components/page-header";
+import { statusLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -189,7 +190,6 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
     <div className="space-y-4">
       <PageHeader
         title="Stock movement"
-        description="Every dispatch and return across all orders, newest first."
         actions={
           canWrite ? (
             <Button onClick={() => (orderId ? setRecordingFor(orderId) : setChoosing(true))}>
@@ -266,7 +266,7 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
 
       <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <TH>Date</TH>
@@ -282,10 +282,10 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
 
               {rows.map((movement) => (
                 <TR key={movement.id}>
-                  <TD className="tabular whitespace-nowrap text-muted-foreground">
+                  <TD data-label="Date" className="tabular whitespace-nowrap text-muted-foreground">
                     {formatDay(movement.movedOn)}
                   </TD>
-                  <TD className="whitespace-nowrap">
+                  <TD data-label="Movement" className="whitespace-nowrap">
                     <span className="block font-mono text-xs">{movement.movementNumber}</span>
                     {movement.challanId ? (
                       <Link
@@ -298,7 +298,7 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
                       </Link>
                     ) : null}
                   </TD>
-                  <TD>
+                  <TD data-label="Order">
                     <Link
                       href={`/orders?id=${movement.orderId}`}
                       className={LINK}
@@ -307,17 +307,17 @@ export function StockMovementsPage({ initialOrderId = "" }: { initialOrderId?: s
                       {movement.orderNumber ?? movement.orderId}
                     </Link>
                   </TD>
-                  <TD>
+                  <TD data-label="Direction">
                     <Badge
                       variant={movement.direction === "OUTWARD" ? "warning" : "success"}
                       title={DIRECTION_MEANING[movement.direction]}
                     >
                       {movement.direction === "OUTWARD" ? <ArrowUpRight /> : <ArrowDownLeft />}
-                      {movement.direction}
+                      {statusLabel(movement.direction)}
                     </Badge>
                   </TD>
-                  <TD className="whitespace-nowrap">{warehouseName(movement.warehouseId)}</TD>
-                  <TD className="max-w-md">
+                  <TD data-label="Warehouse">{warehouseName(movement.warehouseId)}</TD>
+                  <TD data-wide data-label="Goods" className="max-w-md">
                     {goods(movement)}
                     {/* A challan's own "Loaded on delivery challan …" remark repeats the link beside it. */}
                     {movement.remarks && !movement.challanId ? (

@@ -134,8 +134,7 @@ export function WarehouseLayoutPanel({
         />
       </div>
       <p className="text-xs text-muted-foreground">
-        The layout says <strong className="font-medium text-foreground">where</strong> stock is kept: zone, then bay or aisle, then
-        rack, then level or bin. A level can be skipped (a rack straight in a zone). Open a row to see what is inside it.
+        Zone, then bay or aisle, then rack, then level or bin. A level can be skipped. Open a row to see what is inside it.
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -361,7 +360,7 @@ function LocationRow({
         )}
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="text-[0.65rem] font-medium tracking-wide text-muted-foreground uppercase">{LOCATION_TYPE_LABEL[location.type]}</span>
+            <span className="text-xs font-medium text-muted-foreground">{LOCATION_TYPE_LABEL[location.type]}</span>
             <span className={cn("truncate font-medium", isZone && "text-base")}>{location.name}</span>
             {!location.active ? <Badge>Inactive</Badge> : null}
           </p>

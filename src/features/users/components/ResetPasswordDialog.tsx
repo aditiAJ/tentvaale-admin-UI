@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2, Sparkles } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { resetUserPassword } from "@/features/users/api";
 import { generatePassword } from "@/features/users/components/password";
@@ -91,7 +91,7 @@ export function ResetPasswordDialog({ user, onClose }: Props) {
                 variant="outline"
                 onClick={() => setPassword(generatePassword())}
               >
-                <Sparkles />
+                <KeyRound />
                 Generate
               </Button>
             </div>

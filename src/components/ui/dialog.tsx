@@ -13,7 +13,7 @@ interface DialogProps {
   className?: string;
   /** For a tall dialog whose middle should scroll on its own, between a fixed title and fixed buttons. */
   bodyClassName?: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   footer?: React.ReactNode;
   /** A full-height panel sliding in from the right, its middle scrolling, instead of a box in the middle. */
   side?: boolean;
@@ -77,7 +77,7 @@ export function Dialog({
       )}
     >
       <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-black/40"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -95,17 +95,20 @@ export function Dialog({
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold">{title}</h2>
+          <div className="min-w-0 space-y-1">
+            <h2 className="text-base font-semibold">{title}</h2>
             {description ? (
-              <p className="text-xs text-muted-foreground">{description}</p>
+              <p className="text-sm text-muted-foreground">{description}</p>
             ) : null}
           </div>
           <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close dialog">
             <X />
           </Button>
         </div>
-        <div className={cn("px-4 py-4", side && "min-h-0 flex-1 overflow-y-auto", bodyClassName)}>{children}</div>
+        {/* A question with nothing but its description has no body: no empty strip between it and the buttons. */}
+        {children ? (
+          <div className={cn("px-4 py-4", side && "min-h-0 flex-1 overflow-y-auto", bodyClassName)}>{children}</div>
+        ) : null}
         {footer ? (
           <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3">{footer}</div>
         ) : null}

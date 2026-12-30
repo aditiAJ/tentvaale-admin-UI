@@ -22,6 +22,12 @@ export interface WorkspaceFilter {
   label: string;
   /** The record status it narrows to; absent for "all". */
   status?: string;
+  /** What the stage means, for the line beside the list's count. The list shows it; the sidebar does not. */
+  hint?: string;
+  /** Waiting on the team: its count is filled in while there is any. */
+  urgent?: boolean;
+  /** A small heading put above this entry on a wide screen. */
+  group?: string;
 }
 
 /** The workspace URL for a filter, optionally with a record open in it. */
@@ -34,60 +40,66 @@ export function workspaceHref(base: string, filterKey: string, id?: string): str
 }
 
 /**
- * The sidebar and the pane beside it. `counts` is per status and `total` is the
- * whole list; both are left out until the list has loaded, so the sidebar shows
- * no numbers rather than zeros.
+ * The stages and the pane beside them: a column on a wide screen, one swipeable row on a narrow one. `counts` is per
+ * status and `total` is the whole list; both are left out until the list has loaded, so there are no numbers rather than
+ * zeros. While a record is open (`recordOpen`) a narrow screen gives it the whole width: Back returns to the stages.
  */
 export function WorkspaceLayout({
   navLabel,
-  heading,
   filters,
   activeKey,
   counts,
   total,
   hrefFor,
+  recordOpen = false,
   children,
 }: {
-  /** The nav landmark's name, e.g. "Order filters". */
+  /** The nav landmark's name, e.g. "Order stages". */
   navLabel: string;
-  /** The small caps heading over the filters on a wide screen. */
-  heading: string;
   filters: readonly WorkspaceFilter[];
   activeKey: string;
   counts?: ReadonlyMap<string, number>;
   total?: number;
   hrefFor: (filterKey: string) => string;
+  recordOpen?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
-      <nav aria-label={navLabel} className="md:sticky md:top-18 md:w-52 md:shrink-0">
-        <p className="mb-1 hidden px-2 text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase md:block">
-          {heading}
-        </p>
-        {/* A row of tabs on a narrow screen, a column beside the list on a wide one. */}
-        <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:overflow-visible md:px-0 md:pb-0">
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+      <nav
+        aria-label={navLabel}
+        className={cn("min-w-0 lg:sticky lg:top-18 lg:block lg:w-48 lg:shrink-0", recordOpen && "hidden")}
+      >
+        {/* On a narrow screen the row runs to the screen's edges, so it is plain there is more to swipe to. */}
+        <ul className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden">
           {filters.map((option) => {
             const active = option.key === activeKey;
             const count = option.status ? (counts?.get(option.status) ?? 0) : total;
             return (
               <li key={option.key} className="shrink-0">
+                {option.group ? (
+                  <p className="mt-3 mb-1 hidden px-2.5 text-xs font-medium text-muted-foreground lg:block">{option.group}</p>
+                ) : null}
                 <Link
                   href={hrefFor(option.key)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap transition-colors",
+                    "flex h-9 items-center justify-between gap-2 rounded-md border px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 lg:border-transparent",
                     active
-                      ? "bg-primary/10 font-medium text-primary"
-                      : "text-foreground hover:bg-muted",
+                      ? "border-primary bg-primary/10 font-medium text-primary"
+                      : "border-border bg-card hover:bg-muted lg:bg-transparent",
                   )}
                 >
                   {option.label}
-                  {counts && total !== undefined ? (
+                  {counts && count !== undefined ? (
                     <span
                       className={cn(
                         "tabular text-xs",
-                        active ? "text-primary" : "text-muted-foreground",
+                        option.urgent && count > 0
+                          ? "rounded-full bg-primary px-1.5 py-px font-medium text-primary-foreground"
+                          : active
+                            ? "text-primary"
+                            : "text-muted-foreground",
                       )}
                     >
                       {count}

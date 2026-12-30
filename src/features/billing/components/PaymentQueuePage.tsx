@@ -16,6 +16,8 @@ import {
 } from "@/features/billing/api";
 import { PaymentRowActions, PaymentStatusCell } from "@/features/billing/components/PaymentParts";
 import { formatMoney } from "@/lib/money";
+import { formatDate } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -78,17 +80,14 @@ export function PaymentQueuePage() {
 
   return (
     <div className="space-y-4">
-      <header>
-        <h1 className="text-xl font-semibold">Payments</h1>
-        <p className="text-sm text-muted-foreground">
-          Money staff have recorded. Only verified payments reduce an order&apos;s balance. Nothing is deleted: a mistake is
-          edited before it is verified and voided after.
-        </p>
-      </header>
+      <PageHeader
+        title="Payments"
+        description="Only verified payments reduce an order's balance. Nothing is deleted: edit a mistake before it is verified, void it after."
+      />
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:gap-3">
         <Select
-          className="w-52"
+          className="w-full sm:w-52"
           value={status}
           onChange={(e) => changeFilter(() => setStatus(e.target.value as StatusChoice))}
           aria-label="Status"
@@ -101,7 +100,7 @@ export function PaymentQueuePage() {
           ))}
         </Select>
         <Select
-          className="w-40"
+          className="w-full sm:w-40"
           value={mode}
           onChange={(e) => changeFilter(() => setMode(e.target.value as PaymentMode | ""))}
           aria-label="Mode"
@@ -113,16 +112,16 @@ export function PaymentQueuePage() {
             </option>
           ))}
         </Select>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-1.5">
           Paid from
-          <Input className="w-40" type="date" value={from} onChange={(e) => changeFilter(() => setFrom(e.target.value))} />
+          <Input className="w-full sm:w-40" type="date" value={from} onChange={(e) => changeFilter(() => setFrom(e.target.value))} />
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-1.5">
           to
-          <Input className="w-40" type="date" value={to} onChange={(e) => changeFilter(() => setTo(e.target.value))} />
+          <Input className="w-full sm:w-40" type="date" value={to} onChange={(e) => changeFilter(() => setTo(e.target.value))} />
         </label>
         <Input
-          className="w-64"
+          className="col-span-2 sm:w-64"
           type="search"
           placeholder="Order, UTR or receipt number"
           value={search}
@@ -139,8 +138,9 @@ export function PaymentQueuePage() {
         </Card>
       ) : null}
       {ledger.data && ledger.data.items.length > 0 ? (
+        <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <TR>
                 <TH>Order</TH>
@@ -157,15 +157,15 @@ export function PaymentQueuePage() {
             <TBody>
               {ledger.data.items.map((p) => (
                 <TR key={p.id}>
-                  <TD>
-                    <Link href={p.orderId ? `/orders?id=${p.orderId}` : `/quotations?id=${p.quotationId}`} className="underline">
+                  <TD data-label="Order">
+                    <Link href={p.orderId ? `/orders?id=${p.orderId}` : `/quotations?id=${p.quotationId}`} className="whitespace-nowrap underline">
                       {p.orderNumber ?? p.quotationNumber}
                     </Link>
                   </TD>
-                  <TD>{p.paidOn}</TD>
-                  <TD>{p.purpose === "DEPOSIT" ? "Deposit" : "Rental"}</TD>
-                  <TD>{MODE_LABEL[p.mode]}</TD>
-                  <TD>
+                  <TD data-label="Date" className="whitespace-nowrap">{formatDate(p.paidOn)}</TD>
+                  <TD data-label="For">{p.purpose === "DEPOSIT" ? "Deposit" : "Rental"}</TD>
+                  <TD data-label="Mode">{MODE_LABEL[p.mode]}</TD>
+                  <TD data-label="Reference">
                     {p.reference ?? "—"}
                     {p.proofUrl ? (
                       <a href={p.proofUrl} target="_blank" rel="noreferrer" className="ml-2 text-xs underline">
@@ -173,12 +173,12 @@ export function PaymentQueuePage() {
                       </a>
                     ) : null}
                   </TD>
-                  <TD className="tabular text-right">{formatMoney(p.amount)}</TD>
-                  <TD>
+                  <TD data-label="Amount" className="tabular text-right">{formatMoney(p.amount)}</TD>
+                  <TD data-label="Status">
                     <PaymentStatusCell payment={p} />
                   </TD>
-                  <TD>{p.recordedBy}</TD>
-                  <TD>
+                  <TD data-label="Recorded by">{p.recordedBy}</TD>
+                  <TD data-wide>
                     <PaymentRowActions
                       payment={p}
                       canEdit={canEdit}
@@ -203,6 +203,7 @@ export function PaymentQueuePage() {
             noun="payments"
           />
         </TableWrapper>
+        </Card>
       ) : null}
     </div>
   );

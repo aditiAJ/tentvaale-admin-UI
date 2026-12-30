@@ -151,12 +151,12 @@ export function LowStockRecipientsDialog({ onClose }: { onClose: () => void }) {
             <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <span className={r.active ? "font-medium" : "text-muted-foreground line-through"}>{r.email}</span>
               {r.active ? null : <Badge>Inactive</Badge>}
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex max-w-full min-w-0 items-center gap-2">
                 <Select
                   value={r.warehouseId ?? ""}
                   onChange={(event) => update(r, { warehouseId: event.target.value || null })}
                   aria-label={`Which warehouses ${r.email} hears about`}
-                  className="h-8 w-44"
+                  className="h-8 w-44 min-w-0"
                   disabled={change.isPending}
                 >
                   <option value="">All warehouses</option>

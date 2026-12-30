@@ -10,7 +10,7 @@ import {
   forfeit,
   requestRefund,
 } from "@/features/deposits/api";
-import type { DepositLedgerView } from "@/features/deposits/types";
+import { DEPOSIT_STATUS_LABEL, type DepositLedgerView } from "@/features/deposits/types";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
 import { Dialog } from "@/components/ui/dialog";
@@ -34,14 +34,14 @@ const COPY: Record<
   },
   "confirm-refunded": {
     title: "Confirm refunded",
-    description: "Records that the money has actually been returned. Terminal — it cannot be undone.",
+    description: "Records that the money has actually been returned. This cannot be undone.",
     submit: "Confirm refunded",
     needsAmount: true,
     destructive: false,
   },
   forfeit: {
     title: "Forfeit deposit",
-    description: "Keeps the deposit, in whole or in part. Terminal — it cannot be undone.",
+    description: "Keeps the deposit, in whole or in part. This cannot be undone.",
     submit: "Forfeit deposit",
     needsAmount: true,
     destructive: true,
@@ -83,7 +83,10 @@ export function SettleDepositDialog({ action, deposit, onClose }: Props) {
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(depositKeys.byOrder(deposit.orderId), updated);
-      toast.success(`Deposit is now ${updated.status.replace("_", " ").toLowerCase()}`);
+      // The deposits page shows the same deposit in its list and its totals.
+      queryClient.invalidateQueries({ queryKey: depositKeys.lists });
+      queryClient.invalidateQueries({ queryKey: depositKeys.summary });
+      toast.success(`Deposit is now ${DEPOSIT_STATUS_LABEL[updated.status].toLowerCase()}`);
       onClose();
     },
     onError: (mutationError) =>
@@ -148,8 +151,7 @@ export function SettleDepositDialog({ action, deposit, onClose }: Props) {
               // this warning is the only thing standing between a typo and a
               // ledger that says more was returned than was ever taken.
               <Alert tone="warning" title="More than the amount held">
-                The backend does not check this, so it will be recorded as entered. Double-check
-                before continuing.
+                It will be recorded exactly as entered, so check it before continuing.
               </Alert>
             ) : null}
           </>

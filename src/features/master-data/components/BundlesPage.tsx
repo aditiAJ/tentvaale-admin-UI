@@ -25,6 +25,7 @@ import { useCan } from "@/features/auth";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -133,10 +134,10 @@ export function BundlesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Bundles"
-        description="Groups of products offered together. The price is worked out from the products."
+        description="A bundle's price is worked out from its products."
         actions={
           <>
-            <Link href="/master-data/bundles/mini" className={buttonVariants()}>
+            <Link href="/master-data/bundles/mini" className={buttonVariants({ variant: "outline" })}>
               <Boxes />
               Mini Bundles
             </Link>
@@ -167,24 +168,13 @@ export function BundlesPage() {
             />
           </div>
 
-          <div role="group" aria-label="Status" className="inline-flex rounded-md border border-border bg-card p-0.5">
+          <FilterRow aria-label="Status">
             {STATUS_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setStatus(option.value)}
-                aria-pressed={status === option.value}
-                className={cn(
-                  "h-8 rounded px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  status === option.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
+              <FilterChip key={option.value} active={status === option.value} onClick={() => setStatus(option.value)}>
                 {option.label}
-              </button>
+              </FilterChip>
             ))}
-          </div>
+          </FilterRow>
 
           <SortSelect value={sort} onChange={setSort} />
 
@@ -314,7 +304,7 @@ export function BundlesPage() {
                   ) : null}
 
                   <div className="rounded-lg border border-border bg-background p-2.5">
-                    <p className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase">
+                    <p className="mb-1.5 text-xs font-semibold text-muted-foreground">
                       What&apos;s inside
                     </p>
                     {bundle.components.some((component) => component.sectionName) ? (
@@ -507,7 +497,7 @@ export function BundlesPage() {
       {removing ? (
         <ConfirmDialog
           title={`Delete ${removing.name}?`}
-          description="A bundle is a pricing convenience — no quotation or order refers to one, so nothing already sold is affected."
+          description="Nothing already sold is affected: quotations and orders do not refer to a bundle."
           confirmLabel="Delete bundle"
           fallbackError="Could not delete the bundle."
           action={() => deleteBundle(removing.id)}

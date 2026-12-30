@@ -93,7 +93,7 @@ export function InfraRulesPanel() {
 
       <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <TH>Rule</TH>
@@ -108,7 +108,7 @@ export function InfraRulesPanel() {
                 const id = `infra-rule-${rule.key}`;
                 return (
                   <TR key={rule.key}>
-                    <TD className="max-w-md whitespace-normal align-top">
+                    <TD data-wide className="max-w-md whitespace-normal align-top">
                       <div className="flex items-center gap-2">
                         <Badge variant="outline">{rule.code}</Badge>
                         <label htmlFor={id} className="font-medium">
@@ -118,10 +118,10 @@ export function InfraRulesPanel() {
                       <p className="mt-1 text-xs text-muted-foreground">{rule.description}</p>
                       {rule.note ? <p className="mt-1 text-xs text-[var(--warning)]">{rule.note}</p> : null}
                     </TD>
-                    <TD className="align-top">
+                    <TD data-label="Value" className="align-top">
                       <RuleValue rule={rule} id={id} value={value.value} disabled={!canEdit} onChange={(v) => set(rule, { value: v })} />
                     </TD>
-                    <TD className="align-top">
+                    <TD data-label="Confirmed" className="align-top">
                       <label className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"

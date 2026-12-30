@@ -31,7 +31,7 @@ function Figure({ label, from, to, hint }: { label: string; from: number; to: nu
 function Side({ role, name, children }: { role: "From" | "To"; name: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0 flex-1 rounded-md border border-border bg-muted/30 px-3 py-2">
-      <p className="mb-1 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <p className="mb-1 truncate text-xs font-medium text-muted-foreground">
         {role} · <span className="normal-case text-foreground">{name}</span>
       </p>
       <dl className="divide-y divide-border/60">{children}</dl>

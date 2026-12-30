@@ -4,11 +4,25 @@ import type { Money } from "@/lib/money";
 export const DEPOSIT_STATUSES = ["HELD", "REFUND_PENDING", "FORFEITED", "REFUNDED"] as const;
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
 
+export const DEPOSIT_STATUS_LABEL: Record<DepositStatus, string> = {
+  HELD: "Held",
+  REFUND_PENDING: "Refund pending",
+  FORFEITED: "Forfeited",
+  REFUNDED: "Refunded",
+};
+
+export const DEPOSIT_STATUS_VARIANT: Record<DepositStatus, "default" | "success" | "warning" | "destructive"> = {
+  HELD: "default",
+  REFUND_PENDING: "warning",
+  FORFEITED: "destructive",
+  REFUNDED: "success",
+};
+
 export const DEPOSIT_STATUS_MEANING: Record<DepositStatus, string> = {
   HELD: "Money taken and held against damage or loss.",
   REFUND_PENDING: "The event is over and a refund is approved, but not yet paid out.",
-  FORFEITED: "Kept by the vendor, in whole or in part. Terminal.",
-  REFUNDED: "Returned to the customer. Terminal.",
+  FORFEITED: "Kept by the vendor, in whole or in part. Final.",
+  REFUNDED: "Returned to the customer. Final.",
 };
 
 /**

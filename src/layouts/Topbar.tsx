@@ -21,7 +21,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   return (
     // Pinned to the top (3.5rem tall), so the menu button and the account menu are always in reach on a long page.
     // Dialogs (z-50) and the account dropdown sit above it.
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 sm:px-4">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3 sm:gap-3 sm:px-4">
       <Button
         variant="ghost"
         size="icon"
@@ -54,7 +54,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         Tentvaale
       </span>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-1 sm:gap-2">
         {IS_MOCK ? (
           <Button
             variant="ghost"

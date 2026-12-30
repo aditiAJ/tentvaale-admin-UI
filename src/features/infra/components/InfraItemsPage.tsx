@@ -11,6 +11,7 @@ import type { InfraItem } from "@/features/infra/types";
 import { InfraItemDialog } from "@/features/infra/components/InfraItemDialog";
 import { RowActions } from "@/features/master-data/components/RowActions";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,29 +68,23 @@ export function InfraItemsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Infra items"
-        description="The pillars, beams, platforms, legs, H-frames and truss the calculators count. Each is one of your products; its stock is kept where it is today."
+        description="The products the calculators count. Their stock stays where it is."
         actions={addButton}
       />
 
       {items.length ? (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Show items of type">
+          <FilterRow aria-label="Show items of type">
             {(["ALL", ...ITEM_TYPES] as Filter[]).map((f) => {
               const count = f === "ALL" ? items.length : (counts[f] ?? 0);
               if (f !== "ALL" && !count) return null;
               return (
-                <Button
-                  key={f}
-                  size="sm"
-                  variant={filter === f ? "default" : "outline"}
-                  aria-pressed={filter === f}
-                  onClick={() => setFilter(f)}
-                >
-                  {f === "ALL" ? "All" : ITEM_TYPE_LABELS[f]} <span className="tabular-nums opacity-70">{count}</span>
-                </Button>
+                <FilterChip key={f} active={filter === f} count={count} onClick={() => setFilter(f)}>
+                  {f === "ALL" ? "All" : ITEM_TYPE_LABELS[f]}
+                </FilterChip>
               );
             })}
-          </div>
+          </FilterRow>
           <div className="relative ml-auto w-full sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -105,7 +100,7 @@ export function InfraItemsPage() {
 
       <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <TH>Item</TH>
@@ -122,11 +117,11 @@ export function InfraItemsPage() {
               {isPending ? <TableSkeleton columns={canEdit ? 4 : 3} /> : null}
               {rows.map((item) => (
                 <TR key={item.id}>
-                  <TD>
+                  <TD data-wide>
                     <div className="font-medium">{item.sizeLabel}</div>
                     <div className="text-xs text-muted-foreground">{ITEM_TYPE_LABELS[item.itemType]}</div>
                   </TD>
-                  <TD className="whitespace-normal">
+                  <TD data-label="Product" className="whitespace-normal">
                     {item.productFound ? (
                       <>
                         <div>
@@ -142,7 +137,7 @@ export function InfraItemsPage() {
                       <Badge variant="destructive">Product no longer exists</Badge>
                     )}
                   </TD>
-                  <TD className="text-right align-top">
+                  <TD data-label="Stock" className="text-right align-top">
                     <div className={cn("font-medium tabular-nums", item.stock === 0 && "text-muted-foreground")}>{item.stock}</div>
                     {item.warehouses.length ? (
                       <div className="text-xs text-muted-foreground">
@@ -153,7 +148,7 @@ export function InfraItemsPage() {
                     )}
                   </TD>
                   {canEdit ? (
-                    <TD>
+                    <TD data-wide>
                       <div className="flex justify-end">
                         <RowActions
                           label={item.sizeLabel}

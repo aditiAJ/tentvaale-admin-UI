@@ -70,6 +70,12 @@ export function listQuotations(signal?: AbortSignal): Promise<QuotationView[]> {
   return backend.listQuotations(signal);
 }
 
+/** One customer's quotations, newest first. */
+export async function listQuotationsByCustomer(customerId: string, signal?: AbortSignal): Promise<QuotationView[]> {
+  if (IS_MOCK) return (await mockListQuotations()).filter((quotation) => quotation.customerId === customerId);
+  return backend.listQuotationsByCustomer(customerId, signal);
+}
+
 /** DRAFT to SENT. */
 /**
  * Changes a confirmed order on its quotation's form (ADR-022). Lines kept keep their confirmed rate, new lines are priced
@@ -120,6 +126,7 @@ export const dispatchDetailsKey = (orderId: string) => ["orders", "dispatch-deta
 export const quotationKeys = {
   byId: (quotationId: string) => ["quotations", quotationId] as const,
   list: ["quotations", "list"] as const,
+  byCustomer: (customerId: string) => ["quotations", "by-customer", customerId] as const,
   plan: (quotationId: string) => ["quotations", quotationId, "plan"] as const,
 };
 

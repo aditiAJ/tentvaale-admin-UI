@@ -32,7 +32,7 @@ import {
   Package,
   PartyPopper,
   Plus,
-  Sparkles,
+  ListChecks,
   Trash2,
   Wallpaper,
   X,
@@ -669,7 +669,7 @@ export function BundleDialog({
                 </div>
               </Panel>
 
-              <Panel icon={<Sparkles />} title="Highlights" note="Short points shown with a tick on the bundle page.">
+              <Panel icon={<ListChecks />} title="Highlights" note="Short points shown with a tick on the bundle page.">
                 {highlightRows.fields.length ? (
                   <ul className="space-y-1.5">
                     {highlightRows.fields.map((row, index) => {

@@ -315,7 +315,7 @@ function LineTable({ title, lines, showUnchanged }: { title: string; lines: Line
   const hidden = lines.length - shown.length;
   return (
     <section className="space-y-1.5" aria-label={`${title} in the file`}>
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         {title} ({lines.length})
       </h3>
       {shown.length === 0 ? (
@@ -361,7 +361,7 @@ function LineTable({ title, lines, showUnchanged }: { title: string; lines: Line
 function StockTable({ lines }: { lines: ImportStockLine[] }) {
   return (
     <section className="space-y-1.5" aria-label="Warehouse quantities in the file">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         Warehouse quantities ({lines.length})
       </h3>
       <TableWrapper className="max-h-72 overflow-y-auto rounded-md border border-border">

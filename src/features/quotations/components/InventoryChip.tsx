@@ -65,7 +65,7 @@ function Holders({ result }: { result: DateStockResult }) {
   const more = result.blockedBy.length - shown.length;
   return (
     <div className="space-y-1 border-t border-current/20 pt-1.5">
-      <p className="text-[10px] font-semibold tracking-wide uppercase opacity-80">Held by</p>
+      <p className="text-[11px] font-medium opacity-80">Held by</p>
       <ul className="space-y-1">
         {shown.map((holder) => (
           <li

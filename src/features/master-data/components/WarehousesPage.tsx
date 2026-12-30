@@ -88,7 +88,6 @@ export function WarehousesPage({ initialId = null, initialTab = "stock" }: { ini
     <div className="space-y-4">
       <PageHeader
         title="Warehouses"
-        description="Where stock is held between events. Pick a warehouse to see and change what it holds."
         actions={
           canAdd || canEdit ? (
             <>

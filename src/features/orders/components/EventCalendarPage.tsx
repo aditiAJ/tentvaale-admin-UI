@@ -57,7 +57,7 @@ export function EventCalendarPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Event calendar" description="Every order on the day of its event, from the moment a quotation is converted." />
+      <PageHeader title="Event calendar" />
       {list.isPending ? (
         <div className="space-y-4">
           <Skeleton className="h-20" />
@@ -203,7 +203,7 @@ function Calendar({ orders }: { orders: OrderView[] }) {
             })}
           </div>
 
-          <div className="grid grid-cols-7 border-b border-border bg-muted/40 text-center text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          <div className="grid grid-cols-7 border-b border-border bg-muted/40 text-center text-xs font-medium text-muted-foreground">
             {WEEKDAYS.map((d) => (
               <div key={d} className="py-2">
                 <span className="sm:hidden">{d[0]}</span>

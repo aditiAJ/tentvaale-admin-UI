@@ -11,6 +11,7 @@ import { RowActions } from "@/features/master-data/components/RowActions";
 import { makeAndModel, truckStatus, vehicleTypeLabel, type TruckStatus } from "@/features/master-data/trucks";
 import { useCan } from "@/features/auth";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -126,7 +127,6 @@ export function TrucksPage() {
     <div className="space-y-4">
       <PageHeader
         title="Trucks & drivers"
-        description="The fleet that moves stock to and from events, and the people who drive it."
         actions={
           canAdd && tab === "trucks" ? (
             <Button onClick={() => setCreating(true)}>
@@ -178,28 +178,21 @@ export function TrucksPage() {
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+              <FilterRow aria-label="Show">
                 {FILTERS.map((f) => (
-                  <button
+                  <FilterChip
                     key={f.id}
-                    type="button"
-                    aria-pressed={filter === f.id}
+                    active={filter === f.id}
+                    count={data ? counts[f.id] : undefined}
                     onClick={() => {
                       setFilter(f.id);
                       setPage(1);
                     }}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                      filter === f.id
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-border bg-card text-muted-foreground hover:bg-muted",
-                    )}
                   >
                     {f.label}
-                    {data ? <span className="tabular ml-1.5 text-muted-foreground">{counts[f.id]}</span> : null}
-                  </button>
+                  </FilterChip>
                 ))}
-              </div>
+              </FilterRow>
               <div className="relative w-full sm:w-72">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -217,7 +210,7 @@ export function TrucksPage() {
 
             <Card>
               <TableWrapper>
-                <Table>
+                <Table className="stacked">
                   <THead>
                     <tr>
                       <SortHeader label="Registration" column="registration" sort={sort} onSort={onSort} />
@@ -241,7 +234,7 @@ export function TrucksPage() {
                           const name = makeAndModel(truck);
                           return (
                             <TR key={truck.id} className={cn(truckStatus(truck) === "inactive" && "text-muted-foreground")}>
-                              <TD className="font-mono text-xs font-medium">
+                              <TD data-wide className="font-mono text-xs font-medium">
                                 {truck.registration}
                                 {truck.notes ? (
                                   <span className="block max-w-56 truncate font-sans font-normal text-muted-foreground" title={truck.notes}>
@@ -249,7 +242,7 @@ export function TrucksPage() {
                                   </span>
                                 ) : null}
                               </TD>
-                              <TD className="text-xs">
+                              <TD data-label="Vehicle" className="text-xs">
                                 {type || name ? (
                                   <>
                                     <span className="font-medium">{type ?? name}</span>
@@ -259,15 +252,15 @@ export function TrucksPage() {
                                   dash
                                 )}
                               </TD>
-                              <TD className="text-right tabular">{formatCount(truck.capacityKg)} kg</TD>
-                              <TD className="text-right tabular">
+                              <TD data-label="Load" className="text-right tabular">{formatCount(truck.capacityKg)} kg</TD>
+                              <TD data-label="Cargo space" className="text-right tabular">
                                 {truck.volumeCapacityM3 == null ? dash : `${formatCount(truck.volumeCapacityM3)} m³`}
                               </TD>
-                              <TD>
+                              <TD data-label="Status">
                                 <StatusBadge truck={truck} />
                               </TD>
                               {hasRowActions ? (
-                                <TD>
+                                <TD data-wide>
                                   <RowActions
                                     label={truck.registration}
                                     onEdit={canEdit ? () => setEditing(truck) : undefined}

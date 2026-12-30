@@ -199,7 +199,7 @@ function BoxRow({
 }) {
   return (
     <div role="group" aria-label={title}>
-      <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{title}</p>
+      <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{title}</p>
       {pending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : failed ? (

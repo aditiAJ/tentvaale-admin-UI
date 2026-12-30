@@ -31,10 +31,6 @@ function LoginPanel() {
             <LoginForm />
           </CardContent>
         </Card>
-
-        <p className="text-center text-xs text-muted-foreground">
-          Your company is determined by your account — there is no company selector.
-        </p>
       </div>
     </div>
   );

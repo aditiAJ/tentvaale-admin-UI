@@ -27,28 +27,10 @@ interface StatTileProps {
  */
 export function StatTile({ label, value, hint, className }: StatTileProps) {
   return (
-    <div className={cn("rounded-lg border border-border bg-card p-4", className)}>
+    <div className={cn("rounded-lg border border-border bg-card px-4 py-3", className)}>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
-    </div>
-  );
-}
-
-interface HeroFigureProps {
-  label: string;
-  value: string;
-  hint?: string;
-  className?: string;
-}
-
-/** The one number the view leads with. Exactly one per page. */
-export function HeroFigure({ label, value, hint, className }: HeroFigureProps) {
-  return (
-    <div className={cn("rounded-lg border border-border bg-card p-5", className)}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-2 text-5xl font-semibold tracking-tight">{value}</p>
-      {hint ? <p className="mt-2 text-sm text-muted-foreground">{hint}</p> : null}
+      <p className="mt-0.5 text-xl font-semibold">{value}</p>
+      {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

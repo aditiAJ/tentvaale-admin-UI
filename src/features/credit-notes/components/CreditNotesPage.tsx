@@ -146,7 +146,6 @@ export function CreditNotesPage({ noteId, status }: { noteId: string; status: st
     <div className="space-y-4">
       <PageHeader
         title="Credit notes"
-        description="Credit issued to customers, and what is left of it."
         actions={
           canIssue ? (
             <Button onClick={() => setIssuing(true)} disabled={!customers.data}>
@@ -159,12 +158,12 @@ export function CreditNotesPage({ noteId, status }: { noteId: string; status: st
 
       <WorkspaceLayout
         navLabel="Credit note filters"
-        heading="Credit notes"
         filters={FILTERS}
         activeKey={filter.key}
         counts={listed ? counts : undefined}
         total={listed?.length}
         hrefFor={(key) => workspaceHref(key)}
+        recordOpen={Boolean(noteId)}
       >
         {noteId ? (
           open ? (

@@ -80,7 +80,7 @@ function NumberingRow({ numbering }: { numbering: Numbering }) {
   const invalid = prefix.trim() === "" || !(Number(nextValue) >= 1) || !(Number(padding) >= 1 && Number(padding) <= 10);
 
   return (
-    <section className="space-y-3 rounded-lg border border-border p-4">
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{labelOf(numbering.documentType)}</h2>
         <span className="tabular text-xs text-muted-foreground">Next: {numbering.example}</span>

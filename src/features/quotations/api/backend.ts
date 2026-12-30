@@ -262,6 +262,12 @@ export async function listQuotations(signal?: AbortSignal): Promise<QuotationVie
   return rows.map(fromWire);
 }
 
+/** One customer's quotations, newest first: the same endpoint, narrowed by customer. */
+export async function listQuotationsByCustomer(customerId: string, signal?: AbortSignal): Promise<QuotationView[]> {
+  const rows = await apiFetch<WireQuotation[]>(`${BASE}?customerId=${id(customerId)}`, { signal });
+  return rows.map(fromWire);
+}
+
 export async function getQuotation(quotationId: string, signal?: AbortSignal): Promise<QuotationView> {
   return fromWire(await apiFetch<WireQuotation>(`${BASE}/${id(quotationId)}`, { signal }));
 }

@@ -91,6 +91,8 @@ export interface AvailabilityRow {
   inStock: number;
   /** Dispatched and not yet returned. */
   onRent: number;
+  /** The same counts for each variant. Absent in mock mode. */
+  variants?: { variantId: string; variantName: string; inStock: number; onRent: number }[];
 }
 
 /**

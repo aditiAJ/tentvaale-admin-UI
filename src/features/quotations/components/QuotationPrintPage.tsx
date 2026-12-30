@@ -107,7 +107,7 @@ export function QuotationPrintPage({ quotationId }: { quotationId: string }) {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {theme === "dark" ? "Dark" : "Light"} edition, following the back office theme. Switch the theme to get the other.
+        The PDF uses the {theme === "dark" ? "dark" : "light"} theme you are in. Switch the theme to get the other.
       </p>
 
       {failed ? <Alert tone="error" title={`The PDF could not be made: ${failed}`} /> : null}

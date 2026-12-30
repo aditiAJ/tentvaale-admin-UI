@@ -68,7 +68,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             aria-expanded={!collapsed}
             aria-controls="desktop-sidebar"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="absolute top-4 -right-3.5 z-10 size-7 rounded-full border-primary bg-card text-primary shadow-sm hover:bg-primary/10"
+            className="absolute top-4 -right-3.5 z-10 size-7 pointer-coarse:size-7 rounded-full border-primary bg-card text-primary shadow-sm hover:bg-primary/10"
           >
             {collapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
           </Button>

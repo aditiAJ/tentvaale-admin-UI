@@ -43,7 +43,6 @@ export function PaymentSetupPage() {
     <div className="space-y-6">
       <PageHeader
         title="Payment setup"
-        description="The ways customers pay, and the payment schedules quotations and orders choose from."
       />
 
       <section className="space-y-3" aria-labelledby="modes-heading">

@@ -3,47 +3,49 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Boxes,
-  CalendarDays,
-  CheckCircle2,
-  ChevronRight,
-  ClipboardList,
-  PackageCheck,
-  PiggyBank,
-  SearchX,
-  Truck,
-  Wrench,
-  Undo2,
-  XCircle,
-  type LucideIcon,
-} from "lucide-react";
+import { Boxes, CalendarDays, ChevronRight, ClipboardList, PiggyBank, SearchX } from "lucide-react";
 import { listOrders, orderKeys } from "@/features/orders/api";
 import type { OrderStatus, OrderView } from "@/features/orders/types";
 import { OrderDetail } from "@/features/orders/components/OrderDetail";
-import { DEPOSIT_VARIANT, ORDER_STATUS_VARIANT, formatEventDate } from "@/features/orders/display";
+import { DEPOSIT_VARIANT, ORDER_STATUS_HINT, ORDER_STATUS_VARIANT, formatEventDate } from "@/features/orders/display";
 import { inventoryKeys, listStockMovementsByOrder } from "@/features/inventory/api";
 import { orderFulfilment } from "@/features/inventory/fulfilment";
 import { depositKeys, getDepositByOrder } from "@/features/deposits/api";
+import { DEPOSIT_STATUS_LABEL } from "@/features/deposits/types";
 import { useCan } from "@/features/auth";
 import { formatMoney } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { statusLabel } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
-import { WorkspaceListSkeleton, WorkspaceSearch, workspaceHref } from "@/components/workspace";
+import {
+  WorkspaceLayout,
+  WorkspaceListSkeleton,
+  WorkspaceSearch,
+  workspaceHref,
+  type WorkspaceFilter,
+} from "@/components/workspace";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PAGE_SIZES, Pagination, paginate } from "@/components/ui/pagination";
 
-/** The sections down the left, in lifecycle order. "" is all. `urgent` ones are waiting on the team. */
-const TABS: { key: string; label: string; hint: string; icon: LucideIcon; status?: OrderStatus; urgent?: boolean }[] = [
-  { key: "", label: "All orders", hint: "Every order", icon: ClipboardList },
-  { key: "confirmed", label: "Confirmed", hint: "Ready to dispatch", icon: PackageCheck, status: "CONFIRMED", urgent: true },
-  { key: "dispatched", label: "Dispatched", hint: "Out on rent", icon: Truck, status: "DISPATCHED", urgent: true },
-  { key: "installation", label: "Installation", hint: "Being set up at the venue", icon: Wrench, status: "INSTALLATION", urgent: true },
-  { key: "returned", label: "Returned", hint: "Settle the deposit", icon: Undo2, status: "RETURNED", urgent: true },
-  { key: "completed", label: "Completed", hint: "Returned and settled", icon: CheckCircle2, status: "COMPLETED" },
-  { key: "cancelled", label: "Cancelled", hint: "Stopped before dispatch", icon: XCircle, status: "CANCELLED" },
+const stage = (status: OrderStatus, urgent = false): WorkspaceFilter & { status: OrderStatus } => ({
+  key: status.toLowerCase(),
+  label: statusLabel(status),
+  status,
+  hint: ORDER_STATUS_HINT[status],
+  urgent,
+});
+
+/** The stages down the side, in lifecycle order. "" is all. `urgent` ones are waiting on the team. */
+const TABS: (WorkspaceFilter & { status?: OrderStatus })[] = [
+  { key: "", label: "All orders" },
+  stage("CONFIRMED", true),
+  stage("DISPATCHED", true),
+  stage("INSTALLATION", true),
+  stage("RETURNED", true),
+  stage("COMPLETED"),
+  stage("CANCELLED"),
 ];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,13 +53,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hrefFor = (filterKey: string, id?: string) => workspaceHref("/orders", filterKey, id);
 
 /**
- * The order workspace: side tabs for each stage, a card for every order, or one order opened. The stage and the open order
- * come from the URL (`?status=`, `?id=`), so the links conversion, deposits and credit notes make (`/orders?id=…`) land on
- * their order.
+ * The order workspace: a list of stages beside every order, or one order opened. The stage and the open order come from
+ * the URL (`?status=`, `?id=`), so the links conversion, deposits and credit notes make (`/orders?id=…`) land on their
+ * order.
  */
 export function OrdersPage({ orderId, status }: { orderId: string; status: string }) {
   const tab = TABS.find((candidate) => candidate.key === status.toLowerCase()) ?? TABS[0];
+  // Kept here, not in the list, so that Back from an order finds the same search and page.
   const [search, setSearch] = useState("");
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[1]);
+  const [paging, setPaging] = useState({ of: "", page: 1 });
 
   // Fresh on every visit: an order converted, moved or cancelled a moment ago changes the list and its counts.
   const list = useQuery({
@@ -74,65 +79,39 @@ export function OrdersPage({ orderId, status }: { orderId: string; status: strin
   }, [list.data]);
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Orders" description="Confirmed work, from dispatch through return to a settled deposit." />
+    <div className="space-y-4">
+      <PageHeader title="Orders" />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[240px_1fr]">
-        <nav aria-label="Order stages" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-          {TABS.map((item) => {
-            const Icon = item.icon;
-            const on = item.key === tab.key;
-            const count = item.status ? (counts.get(item.status) ?? 0) : list.data?.length;
-            return (
-              <Link
-                key={item.key}
-                href={hrefFor(item.key)}
-                aria-current={on ? "page" : undefined}
-                className={cn(
-                  "flex shrink-0 items-center gap-3 rounded-lg border px-3.5 py-2.5 transition-colors lg:w-full",
-                  on ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/40",
-                )}
-              >
-                <Icon className={cn("size-4 shrink-0", on ? "text-primary" : "text-muted-foreground")} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium">{item.label}</span>
-                  <span className="hidden text-xs text-muted-foreground lg:block">{item.hint}</span>
-                </span>
-                {list.data && count !== undefined ? (
-                  <span
-                    className={cn(
-                      "tabular rounded-full px-2 py-0.5 text-xs",
-                      item.urgent && count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {count}
-                  </span>
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="min-w-0 space-y-4">
-          {orderId ? (
-            <OrderDetail
-              key={orderId}
-              orderId={orderId}
-              backHref={hrefFor(tab.key)}
-            />
-          ) : (
-            <OrderList
-              orders={list.data}
-              isPending={list.isPending}
-              error={list.error}
-              onRetry={() => list.refetch()}
-              tab={tab}
-              search={search}
-              onSearch={setSearch}
-            />
-          )}
-        </div>
-      </div>
+      <WorkspaceLayout
+        navLabel="Order stages"
+        filters={TABS}
+        activeKey={tab.key}
+        counts={list.data ? counts : undefined}
+        total={list.data?.length}
+        hrefFor={(key) => hrefFor(key)}
+        recordOpen={Boolean(orderId)}
+      >
+        {orderId ? (
+          <OrderDetail key={orderId} orderId={orderId} backHref={hrefFor(tab.key)} />
+        ) : (
+          <OrderList
+            orders={list.data}
+            isPending={list.isPending}
+            error={list.error}
+            onRetry={() => list.refetch()}
+            tab={tab}
+            search={search}
+            onSearch={setSearch}
+            pageSize={pageSize}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPaging({ of: "", page: 1 });
+            }}
+            paging={paging}
+            onPaging={setPaging}
+          />
+        )}
+      </WorkspaceLayout>
     </div>
   );
 }
@@ -145,6 +124,10 @@ function OrderList({
   tab,
   search,
   onSearch,
+  pageSize,
+  onPageSize,
+  paging,
+  onPaging,
 }: {
   orders: OrderView[] | undefined;
   isPending: boolean;
@@ -153,6 +136,10 @@ function OrderList({
   tab: (typeof TABS)[number];
   search: string;
   onSearch: (value: string) => void;
+  pageSize: number;
+  onPageSize: (size: number) => void;
+  paging: { of: string; page: number };
+  onPaging: (paging: { of: string; page: number }) => void;
 }) {
   const deferredSearch = useDeferredValue(search);
   const term = deferredSearch.trim().toLowerCase();
@@ -170,6 +157,10 @@ function OrderList({
     );
   }, [inTab, term]);
 
+  // Another stage or another search starts at its first page.
+  const listed = `${tab.key}|${term}`;
+  const page = paging.of === listed ? paging.page : 1;
+
   // A pasted id is still openable directly, including one the list does not hold.
   const pastedId = UUID.test(deferredSearch.trim()) ? deferredSearch.trim() : "";
 
@@ -180,7 +171,14 @@ function OrderList({
         onChange={onSearch}
         placeholder="Search by customer, email or order number…"
         label="Search orders by customer, email or order number"
-        summary={orders ? <>{visible.length} of {inTab.length}</> : undefined}
+        summary={
+          orders ? (
+            <>
+              {visible.length} of {inTab.length}
+              {tab.hint ? ` · ${tab.hint}` : ""}
+            </>
+          ) : undefined
+        }
       />
 
       {pastedId && !visible.some((order) => order.id === pastedId) ? (
@@ -188,7 +186,7 @@ function OrderList({
           href={hrefFor(tab.key, pastedId)}
           className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border px-4 py-3 text-sm hover:border-primary/40 hover:bg-muted/50"
         >
-          <span>
+          <span className="min-w-0 break-all">
             Open order <span className="font-mono text-xs">{pastedId}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -230,13 +228,28 @@ function OrderList({
       ) : null}
 
       {visible.length > 0 ? (
-        <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-          {visible.map((order) => (
-            <li key={order.id}>
-              <OrderCard order={order} href={hrefFor(tab.key, order.id)} />
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* As many cards to a row as fit the space. */}
+          <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
+            {paginate(visible, page, pageSize).map((order) => (
+              <li key={order.id}>
+                <OrderCard order={order} href={hrefFor(tab.key, order.id)} />
+              </li>
+            ))}
+          </ul>
+          {visible.length > PAGE_SIZES[0] ? (
+            <Card className="[&>nav]:border-t-0">
+              <Pagination
+                noun="orders"
+                page={page}
+                pageSize={pageSize}
+                total={visible.length}
+                onPageChange={(next) => onPaging({ of: listed, page: next })}
+                onPageSizeChange={onPageSize}
+              />
+            </Card>
+          ) : null}
+        </>
       ) : null}
     </>
   );
@@ -244,7 +257,7 @@ function OrderList({
 
 /**
  * One order as a card: who, when, how much is out, where the goods are and what the deposit is doing. Its deposit and goods
- * come from the same per-order reads the detail makes, so opening the order finds them already loaded.
+ * come from the same per-order reads the order page makes, so opening the order finds them already loaded.
  */
 function OrderCard({ order, href }: { order: OrderView; href: string }) {
   const seesMoney = useCan("FINANCIALS_VIEW");
@@ -285,58 +298,61 @@ function OrderCard({ order, href }: { order: OrderView; href: string }) {
   return (
     <Link
       href={href}
-      className="group flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/60 focus-visible:border-primary focus-visible:outline-none"
+      className="flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 outline-none transition-colors hover:border-primary/60 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/50"
       aria-label={`Open ${order.orderNumber} for ${order.customerName}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-base font-semibold">{order.customerName}</p>
+          <p className="truncate text-sm font-semibold">{order.customerName}</p>
           <p className="font-mono text-xs text-muted-foreground">{order.orderNumber}</p>
         </div>
-        <Badge variant={ORDER_STATUS_VARIANT[order.status]}>{order.status.charAt(0) + order.status.slice(1).toLowerCase()}</Badge>
+        <Badge variant={ORDER_STATUS_VARIANT[order.status]}>{statusLabel(order.status)}</Badge>
       </div>
 
-      <dl className="space-y-1.5 text-sm">
-        <div className="flex items-center gap-2">
-          <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
-          <dd className="tabular">{formatEventDate(order.eventDate)}</dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <Boxes className="size-4 shrink-0 text-muted-foreground" />
-          <dd className="text-muted-foreground">
+      <div className="space-y-1.5 text-sm">
+        <p className="flex items-center gap-2">
+          <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="tabular">{formatEventDate(order.eventDate)}</span>
+        </p>
+        <p className="flex items-center gap-2 text-muted-foreground">
+          <Boxes className="size-4 shrink-0" aria-hidden="true" />
+          <span>
             {ordered} {ordered === 1 ? "item" : "items"}
             {goods ? ` · ${goods}` : ""}
-          </dd>
-        </div>
-      </dl>
+          </span>
+        </p>
+      </div>
 
       {sentPercent !== null && order.status !== "CANCELLED" ? (
         <div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${dispatched} of ${ordered} dispatched`}>
             <div className="h-full rounded-full bg-primary" style={{ width: `${sentPercent}%` }} />
           </div>
-          <p className="tabular mt-1 text-[0.7rem] text-muted-foreground">
+          <p className="tabular mt-1 text-xs text-muted-foreground">
             {dispatched} of {ordered} dispatched
           </p>
         </div>
       ) : null}
 
-      <div className={seesMoney ? "mt-auto flex items-end justify-between gap-3 border-t border-border pt-3" : "hidden"}>
-        <div className="min-w-0">
-          <p className="flex items-center gap-1 text-[0.7rem] text-muted-foreground">
-            <PiggyBank className="size-3" /> Deposit {formatMoney(order.securityDeposit)}
+      {seesMoney ? (
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-border pt-3">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <PiggyBank className="size-3" aria-hidden="true" />
+              <span className="tabular">Deposit {formatMoney(order.securityDeposit)}</span>
+            </p>
+            {deposit.data ? (
+              <Badge variant={DEPOSIT_VARIANT[deposit.data.status]} className="mt-1">
+                {DEPOSIT_STATUS_LABEL[deposit.data.status]}
+              </Badge>
+            ) : null}
+          </div>
+          <p className="ml-auto text-right">
+            <span className="block text-xs text-muted-foreground">Total</span>
+            <span className="tabular text-base font-semibold">{formatMoney(order.totalAmount)}</span>
           </p>
-          {deposit.data ? (
-            <Badge variant={DEPOSIT_VARIANT[deposit.data.status]} className="mt-1 text-[0.65rem]">
-              {deposit.data.status.replace("_", " ")}
-            </Badge>
-          ) : null}
         </div>
-        <span className="text-right">
-          <span className="block text-[0.7rem] text-muted-foreground">Total</span>
-          <span className="tabular text-base font-semibold">{formatMoney(order.totalAmount)}</span>
-        </span>
-      </div>
+      ) : null}
     </Link>
   );
 }

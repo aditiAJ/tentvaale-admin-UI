@@ -8,6 +8,7 @@ import { Mail, PackageCheck, Search, TriangleAlert, Warehouse } from "lucide-rea
 import { listWarehouses, masterDataKeys } from "@/features/master-data/api";
 import { useCan } from "@/features/auth";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -18,7 +19,6 @@ import { TableSkeleton } from "@/components/ui/skeleton";
 import { formatCount } from "@/components/ui/stat";
 import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   countActiveAlerts,
   getAlert,
@@ -77,7 +77,7 @@ export function LowStockAlertsPage({ initialAlertId = null }: { initialAlertId?:
     <div className="space-y-4">
       <PageHeader
         title="Low stock alerts"
-        description="Products whose available stock (owned minus out on rent) is below the minimum set for a warehouse. Minimums are set on each warehouse's Stock tab."
+        description="Minimums are set on each warehouse's Stock tab."
         actions={
           canEditRecipients ? (
             <Button variant="outline" onClick={() => setRecipientsOpen(true)}>
@@ -89,35 +89,26 @@ export function LowStockAlertsPage({ initialAlertId = null }: { initialAlertId?:
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Show" className="flex gap-1.5">
+        <FilterRow aria-label="Show">
           {(
             [
               ["ACTIVE", "Active"],
               ["RESOLVED", "History"],
             ] as const
           ).map(([id, label]) => (
-            <button
+            <FilterChip
               key={id}
-              type="button"
-              aria-pressed={status === id}
+              active={status === id}
+              count={id === "ACTIVE" ? activeCount.data : undefined}
               onClick={() => {
                 setStatus(id);
                 setPage(1);
               }}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                status === id
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted",
-              )}
             >
               {label}
-              {id === "ACTIVE" && activeCount.data !== undefined ? (
-                <span className="tabular ml-1.5 text-muted-foreground">{activeCount.data}</span>
-              ) : null}
-            </button>
+            </FilterChip>
           ))}
-        </div>
+        </FilterRow>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Select
             value={warehouseId}
@@ -151,9 +142,9 @@ export function LowStockAlertsPage({ initialAlertId = null }: { initialAlertId?:
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-border">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <TH>Product</TH>
@@ -174,7 +165,7 @@ export function LowStockAlertsPage({ initialAlertId = null }: { initialAlertId?:
                   className="cursor-pointer transition-colors hover:bg-muted/50"
                   onClick={() => open(alert.id)}
                 >
-                  <TD>
+                  <TD data-wide>
                     <button
                       type="button"
                       className="text-left font-medium hover:underline"
@@ -189,20 +180,20 @@ export function LowStockAlertsPage({ initialAlertId = null }: { initialAlertId?:
                       <span className="block font-mono text-[0.7rem] text-muted-foreground">{alert.sku}</span>
                     ) : null}
                   </TD>
-                  <TD>{alert.warehouseName}</TD>
-                  <TD className="tabular text-right font-medium">{formatCount(alert.available)}</TD>
-                  <TD className="tabular text-right">{formatCount(alert.minimum)}</TD>
-                  <TD className="tabular text-right">
+                  <TD data-label="Warehouse">{alert.warehouseName}</TD>
+                  <TD data-label="Available" className="tabular text-right font-medium">{formatCount(alert.available)}</TD>
+                  <TD data-label="Minimum" className="tabular text-right">{formatCount(alert.minimum)}</TD>
+                  <TD data-label="Short by" className="tabular text-right">
                     {history ? (
                       <span className="text-muted-foreground">{formatCount(alert.shortage)}</span>
                     ) : (
                       <Badge variant="destructive">{formatCount(alert.shortage)}</Badge>
                     )}
                   </TD>
-                  <TD className="whitespace-nowrap text-muted-foreground">{formatDateTime(alert.openedAt)}</TD>
-                  {history ? <TD className="whitespace-nowrap text-muted-foreground">{formatDateTime(alert.resolvedAt)}</TD> : null}
+                  <TD data-label="Opened" className="whitespace-nowrap text-muted-foreground">{formatDateTime(alert.openedAt)}</TD>
+                  {history ? <TD data-label="Resolved" className="whitespace-nowrap text-muted-foreground">{formatDateTime(alert.resolvedAt)}</TD> : null}
                   {history ? (
-                    <TD className="text-muted-foreground">
+                    <TD data-label="Why" className="text-muted-foreground">
                       {alert.resolutionReason ? RESOLUTION_LABELS[alert.resolutionReason] : "—"}
                     </TD>
                   ) : null}

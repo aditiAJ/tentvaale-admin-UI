@@ -17,6 +17,7 @@ import {
 } from "@/features/payments/api";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
+import { PageHeader } from "@/components/page-header";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -89,14 +90,11 @@ export function OnlinePaymentsPage() {
   const rows = list.data ?? [];
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Online payments</h1>
-          <p className="text-sm text-muted-foreground">
-            Payments customers made through Razorpay that need a person to look at them. Normal ones are already under Payments.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Online payments"
+        description="Razorpay payments that need a person to look at them. Normal ones are already under Payments."
+        actions={
+          <>
           {status.data ? (
             <Badge variant={status.data.mode === "LIVE" ? "success" : status.data.mode === "TEST" ? "warning" : "default"}>
               {status.data.mode === "OFF" ? "Online payment is off" : `Razorpay ${status.data.mode.toLowerCase()} mode`}
@@ -108,8 +106,9 @@ export function OnlinePaymentsPage() {
               Check now
             </Button>
           ) : null}
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {list.isPending ? <Skeleton className="h-40" /> : null}
       {list.isError ? <Alert tone="error" title="The list could not be loaded." /> : null}
@@ -119,8 +118,9 @@ export function OnlinePaymentsPage() {
         </Card>
       ) : null}
       {rows.length > 0 ? (
+        <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <TR>
                 <TH>When</TH>
@@ -134,8 +134,8 @@ export function OnlinePaymentsPage() {
             <TBody>
               {rows.map(({ payment, quotationNumber, problem }) => (
                 <TR key={payment.id}>
-                  <TD className="whitespace-nowrap">{when.format(new Date(payment.createdAt))}</TD>
-                  <TD>
+                  <TD data-label="When" className="whitespace-nowrap">{when.format(new Date(payment.createdAt))}</TD>
+                  <TD data-label="Quotation">
                     {payment.quotationId ? (
                       <Link href={`/quotations?id=${payment.quotationId}`} className="underline">
                         {quotationNumber ?? "Quotation"}
@@ -144,15 +144,15 @@ export function OnlinePaymentsPage() {
                       "—"
                     )}
                   </TD>
-                  <TD className="tabular text-right">{formatMoney(payment.amount)}</TD>
-                  <TD>
+                  <TD data-label="Amount" className="tabular text-right">{formatMoney(payment.amount)}</TD>
+                  <TD data-label="Status">
                     <Badge variant={payment.status === "FAILED" ? "destructive" : payment.status === "CAPTURED" ? "success" : "default"}>
                       {STATUS_LABEL[payment.status]}
                     </Badge>
                     {payment.gatewayPaymentId ? <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{payment.gatewayPaymentId}</span> : null}
                   </TD>
-                  <TD className="max-w-xs text-sm">{problem}</TD>
-                  <TD>
+                  <TD data-wide data-label="What to look at" className="max-w-xs text-sm">{problem}</TD>
+                  <TD data-wide>
                     {canAct || canDismiss || canRefund ? (
                       <div className="flex flex-wrap gap-1">
                         {canAct && payment.status === "CAPTURED" && !payment.orderId && !payment.needsReview ? (
@@ -186,6 +186,7 @@ export function OnlinePaymentsPage() {
             </TBody>
           </Table>
         </TableWrapper>
+        </Card>
       ) : null}
     </div>
   );

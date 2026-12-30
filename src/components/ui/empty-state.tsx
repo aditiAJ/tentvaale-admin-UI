@@ -10,11 +10,11 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
   return (
-    <div className={cn("flex flex-col items-center gap-2 px-6 py-14 text-center", className)}>
+    <div className={cn("flex flex-col items-center gap-1.5 px-6 py-10 text-center", className)}>
       {icon ? <div className="text-muted-foreground [&_svg]:size-6">{icon}</div> : null}
       <p className="text-sm font-medium">{title}</p>
       {description ? (
-        <p className="max-w-sm text-xs text-muted-foreground">{description}</p>
+        <p className="max-w-md text-sm text-muted-foreground">{description}</p>
       ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

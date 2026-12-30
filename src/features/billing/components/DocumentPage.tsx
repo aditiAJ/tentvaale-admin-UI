@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { DOCUMENT_LABEL, billingKeys, getDocument, type DocumentBody } from "@/features/billing/api";
 import { canMakeInvoicePdf, type InvoiceBody } from "@/features/billing/invoice/buildInvoiceDoc";
 import { InvoicePdfView } from "@/features/billing/invoice/InvoicePdfView";
+import { formatDate, statusLabel } from "@/lib/format";
 import { BackButton } from "@/components/back-button";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -97,7 +98,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
               {d.cancelled ? " (cancelled)" : ""}
             </h2>
             <p className={d.cancelled ? "tabular line-through" : "tabular"}>{d.number}</p>
-            <p className="text-muted-foreground">Dated {d.issuedOn}</p>
+            <p className="text-muted-foreground">Dated {formatDate(d.issuedOn)}</p>
             <p className="text-muted-foreground">
               {d.orderNumber ? `Order ${d.orderNumber}` : b.quotationNumber ? `Quotation ${b.quotationNumber}` : ""}
             </p>
@@ -111,7 +112,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
             {[b.buyer?.email, b.buyer?.phone, b.buyer?.state].filter(Boolean).join(" · ")}
             {b.buyer?.gstin ? ` · GSTIN ${b.buyer.gstin}` : ""}
           </p>
-          {b.eventDate ? <p className="text-muted-foreground">Event date {b.eventDate}</p> : null}
+          {b.eventDate ? <p className="text-muted-foreground">Event date {formatDate(b.eventDate)}</p> : null}
         </section>
 
         {b.lines ? (
@@ -144,7 +145,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
         {b.payment ? (
           <section className="space-y-1">
             <p>
-              Received with thanks {inr(b.payment.amount)} on {b.payment.paidOn} by {b.payment.mode.replace("_", " ").toLowerCase()}
+              Received with thanks {inr(b.payment.amount)} on {formatDate(b.payment.paidOn)} by {b.payment.mode.replace("_", " ").toLowerCase()}
               {b.payment.reference ? `, reference ${b.payment.reference}` : ""}
               {b.payment.purpose === "DEPOSIT" ? " (security deposit)" : ""}.
             </p>
@@ -189,7 +190,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
               {b.paymentsReceived.map((p, i) => (
                 <li key={i} className="flex justify-between">
                   <span>
-                    {p.paidOn} · {p.mode.replace("_", " ").toLowerCase()} {p.receiptNumber ? `· ${p.receiptNumber}` : ""}
+                    {formatDate(p.paidOn)} · {p.mode.replace("_", " ").toLowerCase()} {p.receiptNumber ? `· ${p.receiptNumber}` : ""}
                   </span>
                   <span className="tabular">{inr(p.amount)}</span>
                 </li>
@@ -200,7 +201,7 @@ export function DocumentPage({ documentId }: { documentId: string }) {
 
         {b.deposit ? (
           <p className="text-muted-foreground">
-            Security deposit: held {inr(b.deposit.held)}, refunded {inr(b.deposit.refunded)}, kept {inr(b.deposit.forfeited)} ({b.deposit.status.toLowerCase()}).
+            Security deposit: held {inr(b.deposit.held)}, refunded {inr(b.deposit.refunded)}, kept {inr(b.deposit.forfeited)} ({statusLabel(b.deposit.status).toLowerCase()}).
           </p>
         ) : null}
 

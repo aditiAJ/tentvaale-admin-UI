@@ -51,6 +51,8 @@ export function forfeit(orderId: string, amount: number, reason?: string) {
 
 export const depositKeys = {
   byOrder: (orderId: string) => ["deposits", "by-order", orderId] as const,
+  /** Prefix of every cached list, so one call refreshes them all. */
+  lists: ["deposits", "list"] as const,
   list: (status?: DepositStatus, q?: string) => ["deposits", "list", status ?? "", q ?? ""] as const,
   summary: ["deposits", "summary"] as const,
 };

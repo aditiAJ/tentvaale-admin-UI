@@ -4,7 +4,7 @@ import { useQuotationRights } from "@/features/quotations/rights";
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronRight, FileText, Inbox, MapPin, Pencil, Plus, SearchX } from "lucide-react";
+import { CalendarDays, ChevronRight, FileText, MapPin, Pencil, Plus, SearchX } from "lucide-react";
 import { getQuotation, listQuotations, quotationKeys } from "@/features/quotations/api";
 import type { QuotationView } from "@/features/quotations/types";
 import { bucketOf, isFromStorefront, type QuotationBucket } from "@/features/quotations/source";
@@ -30,9 +30,8 @@ import { IS_MOCK } from "@/services/data-source";
 import { ApiError } from "@/services/api-client";
 import { formatMoney } from "@/lib/money";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
-import { WorkspaceListSkeleton, WorkspaceSearch } from "@/components/workspace";
+import { WorkspaceLayout, WorkspaceListSkeleton, WorkspaceSearch, type WorkspaceFilter } from "@/components/workspace";
 import { BackButton } from "@/components/back-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -40,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PAGE_SIZES, Pagination, paginate } from "@/components/ui/pagination";
 
 /**
  * The status chips of the "Quotations" side, in the order a quotation moves through them. Requests from the storefront that
@@ -62,6 +62,25 @@ const FILTERS: { key: string; label: string; status?: QuotationBucket }[] = [
   ...(IS_MOCK ? [{ key: "discarded", label: "Discarded", status: "DISCARDED" as const }] : []),
 ];
 
+/** What each stage means, shown beside the list's count. */
+const STAGE_HINT: Record<string, string> = {
+  draft: "Being prepared, not sent",
+  sent: "With the customer",
+  accepted: "Approved, ready for an order",
+  converted: "Became an order",
+  rejected: "Closed by staff or the customer",
+  expired: "Past its validity date",
+  new: "Newly raised",
+  reviewed: "Looked at",
+  discarded: "Set aside",
+};
+
+/** The list beside the page: what customers sent in, then each stage of the flow. */
+const STAGES: WorkspaceFilter[] = [
+  { key: "received", label: "Received", status: "RECEIVED", urgent: true },
+  ...FILTERS.map((filter, index) => ({ ...filter, group: index === 0 ? "Quotations" : undefined })),
+];
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The page URL for a tab or chip, optionally with a quotation open in it. */
@@ -81,7 +100,10 @@ function hrefFor(status: string, id?: string) {
  */
 export function QuotationsPage({ quotationId, status }: { quotationId: string; status: string }) {
   const canWrite = useCan("QUOTATION_ADD");
+  // Kept here, not in the list, so that Back from a quotation finds the same search and page.
   const [search, setSearch] = useState("");
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[1]);
+  const [paging, setPaging] = useState({ of: "", page: 1 });
 
   // Fresh on every visit: a quotation raised, edited or converted a moment ago changes what the list shows.
   const list = useQuery({
@@ -95,9 +117,9 @@ export function QuotationsPage({ quotationId, status }: { quotationId: string; s
   const inFlow = useMemo(() => (list.data ?? []).filter((q) => bucketOf(q) !== "RECEIVED"), [list.data]);
   const counts = useMemo(() => {
     const byBucket = new Map<string, number>();
-    for (const q of inFlow) byBucket.set(bucketOf(q), (byBucket.get(bucketOf(q)) ?? 0) + 1);
+    for (const q of list.data ?? []) byBucket.set(bucketOf(q), (byBucket.get(bucketOf(q)) ?? 0) + 1);
     return byBucket;
-  }, [inFlow]);
+  }, [list.data]);
 
   // With nothing asked for, a visit starts on Received when something is waiting there.
   const tab: "received" | "flow" = status.toLowerCase() === "received" ? "received" : status === "" && received.length > 0 && list.data ? "received" : "flow";
@@ -105,10 +127,9 @@ export function QuotationsPage({ quotationId, status }: { quotationId: string; s
   const tabKey = tab === "received" ? "received" : chip.key;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
         title="Quotations"
-        description="Requests from customers on the storefront, and the quotations you send."
         actions={
           canWrite ? (
             <Link href="/quotations/new" className={buttonVariants()}>
@@ -119,16 +140,15 @@ export function QuotationsPage({ quotationId, status }: { quotationId: string; s
         }
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[240px_1fr]">
-        <SideTabs
-          active={tabKey}
-          received={received.length}
-          counts={counts}
-          total={inFlow.length}
-          loaded={Boolean(list.data)}
-        />
-
-        <div className="min-w-0 space-y-4">
+      <WorkspaceLayout
+        navLabel="Quotation sections"
+        filters={STAGES}
+        activeKey={tabKey}
+        counts={list.data ? counts : undefined}
+        total={inFlow.length}
+        hrefFor={(key) => hrefFor(key)}
+        recordOpen={Boolean(quotationId)}
+      >
           {quotationId ? (
             <QuotationDetail
               key={quotationId}
@@ -152,98 +172,43 @@ export function QuotationsPage({ quotationId, status }: { quotationId: string; s
           ) : tab === "received" ? (
             <ReceivedCards quotations={received} hrefFor={(id) => hrefFor("received", id)} />
           ) : (
-            <QuotationList quotations={inFlow} chip={chip} search={search} onSearch={setSearch} />
+            <QuotationList
+              quotations={inFlow}
+              chip={chip}
+              search={search}
+              onSearch={setSearch}
+              pageSize={pageSize}
+              onPageSize={(size) => {
+                setPageSize(size);
+                setPaging({ of: "", page: 1 });
+              }}
+              paging={paging}
+              onPaging={setPaging}
+            />
           )}
-        </div>
-      </div>
+      </WorkspaceLayout>
     </div>
   );
 }
-
-/** The sections down the left, like Settings and Warehouses: what customers sent in, then each stage of the flow. */
-function SideTabs({
-  active,
-  received,
-  counts,
-  total,
-  loaded,
-}: {
-  active: string;
-  received: number;
-  counts: Map<string, number>;
-  total: number;
-  loaded: boolean;
-}) {
-  const item = (key: string, label: string, hint: string, icon: React.ReactNode, count: number | undefined, highlight = false) => {
-    const on = active === key;
-    return (
-      <Link
-        key={key}
-        href={hrefFor(key)}
-        aria-current={on ? "page" : undefined}
-        className={cn(
-          "flex shrink-0 items-center gap-3 rounded-lg border px-3.5 py-2.5 transition-colors lg:w-full",
-          on ? "border-primary bg-primary/10" : "border-border bg-card hover:border-primary/40",
-        )}
-      >
-        <span className={cn("shrink-0", on ? "text-primary" : "text-muted-foreground")}>{icon}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">{label}</span>
-          <span className="hidden text-xs text-muted-foreground lg:block">{hint}</span>
-        </span>
-        {loaded && count !== undefined ? (
-          <span
-            className={cn(
-              "tabular rounded-full px-2 py-0.5 text-xs",
-              highlight && count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-            )}
-          >
-            {count}
-          </span>
-        ) : null}
-      </Link>
-    );
-  };
-
-  return (
-    <nav aria-label="Quotation sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-      {item("received", "Received", "Requests from the storefront", <Inbox className="size-4" />, received, true)}
-      <p className="hidden px-1 pt-2 text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase lg:block">Quotations</p>
-      {FILTERS.map((f) =>
-        item(
-          f.key,
-          f.label,
-          f.key === "all" ? "Everything in the flow" : STAGE_HINT[f.key] ?? "",
-          <FileText className="size-4" />,
-          f.status ? (counts.get(f.status) ?? 0) : total,
-        ),
-      )}
-    </nav>
-  );
-}
-
-const STAGE_HINT: Record<string, string> = {
-  draft: "Being prepared, not sent",
-  sent: "With the customer",
-  accepted: "Approved, ready for an order",
-  converted: "Became an order",
-  rejected: "Closed by staff or the customer",
-  expired: "Past its validity date",
-  new: "Newly raised",
-  reviewed: "Looked at",
-  discarded: "Set aside",
-};
 
 function QuotationList({
   quotations,
   chip,
   search,
   onSearch,
+  pageSize,
+  onPageSize,
+  paging,
+  onPaging,
 }: {
   quotations: QuotationView[];
   chip: (typeof FILTERS)[number];
   search: string;
   onSearch: (value: string) => void;
+  pageSize: number;
+  onPageSize: (size: number) => void;
+  paging: { of: string; page: number };
+  onPaging: (paging: { of: string; page: number }) => void;
 }) {
   const deferred = useDeferredValue(search);
   const term = deferred.trim().toLowerCase();
@@ -261,6 +226,9 @@ function QuotationList({
           ),
     [inChip, term],
   );
+  // Another stage or another search starts at its first page.
+  const listed = `${chip.key}|${term}`;
+  const page = paging.of === listed ? paging.page : 1;
   // A pasted id still opens directly, including one the list does not hold.
   const pastedId = UUID.test(deferred.trim()) ? deferred.trim() : "";
 
@@ -274,6 +242,7 @@ function QuotationList({
         summary={
           <>
             {visible.length} of {inChip.length}
+            {STAGE_HINT[chip.key] ? ` · ${STAGE_HINT[chip.key]}` : ""}
           </>
         }
       />
@@ -283,7 +252,7 @@ function QuotationList({
           href={hrefFor(chip.key, pastedId)}
           className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border px-4 py-3 text-sm hover:border-primary/40 hover:bg-muted/50"
         >
-          <span>
+          <span className="min-w-0 break-all">
             Open quotation <span className="font-mono text-xs">{pastedId}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -313,11 +282,11 @@ function QuotationList({
       ) : (
         <Card>
           <ul className="divide-y divide-border">
-            {visible.map((q) => (
+            {paginate(visible, page, pageSize).map((q) => (
               <li key={q.id}>
                 <Link
                   href={hrefFor(chip.key, q.id)}
-                  className="group flex items-center gap-4 px-4 py-3.5 transition-colors outline-none first:rounded-t-lg last:rounded-b-lg hover:bg-muted/50 focus-visible:bg-muted/50"
+                  className="group flex items-center gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 sm:gap-4"
                   aria-label={`Open ${q.quotationNumber} for ${q.customerName}`}
                 >
                   <div className="min-w-0 flex-1">
@@ -340,15 +309,23 @@ function QuotationList({
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="tabular text-sm font-semibold">{formatMoney(q.totalAmount)}</p>
-                    <p className="text-[0.7rem] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {q.lines.length} line{q.lines.length === 1 ? "" : "s"}
                     </p>
                   </div>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  <ChevronRight className="hidden size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden="true" />
                 </Link>
               </li>
             ))}
           </ul>
+          <Pagination
+            noun="quotations"
+            page={page}
+            pageSize={pageSize}
+            total={visible.length}
+            onPageChange={(next) => onPaging({ of: listed, page: next })}
+            onPageSizeChange={onPageSize}
+          />
         </Card>
       )}
     </div>
@@ -403,7 +380,7 @@ function FlowDetail({ quotation: q, onConvert, showBilling }: { quotation: Quota
   const canEditDate = rights.mayMove(q.status) && q.status !== "REJECTED" && q.status !== "EXPIRED";
   return (
     <>
-      <Card className="space-y-4 p-5">
+      <Card className="space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -416,7 +393,7 @@ function FlowDetail({ quotation: q, onConvert, showBilling }: { quotation: Quota
               {q.customerEmail ? ` · ${q.customerEmail}` : ""}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:*:flex-auto">
             <QuotationActions quotation={q} onConvert={onConvert} />
           </div>
         </div>
@@ -427,10 +404,10 @@ function FlowDetail({ quotation: q, onConvert, showBilling }: { quotation: Quota
 
       <RepaintNotice quotation={q} />
 
-      <Card className="space-y-5 p-5">
-        <PriceGrid quotation={q} />
-        <dl className="grid gap-x-8 gap-y-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
+      <Card className="space-y-4 p-4 sm:p-5">
+        {/* The dates across the top, the bill under them, the venue at the bottom: each uses the full width. */}
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+          <div className="rounded-lg border border-border bg-muted/30 px-4 py-2.5">
             <dt className="text-xs text-muted-foreground">Event date</dt>
             <dd className="tabular mt-0.5 flex items-center gap-1 text-sm font-medium">
               {formatEventDate(q.eventDate, true)}
@@ -442,24 +419,25 @@ function FlowDetail({ quotation: q, onConvert, showBilling }: { quotation: Quota
             </dd>
           </div>
           {q.sentAt ? (
-            <div>
+            <div className="rounded-lg border border-border bg-muted/30 px-4 py-2.5">
               <dt className="text-xs text-muted-foreground">Sent to customer</dt>
               <dd className="tabular mt-0.5 text-sm font-medium">{formatDateTime(q.sentAt)}</dd>
             </div>
           ) : null}
           {q.acceptedAt ? (
-            <div>
+            <div className="rounded-lg border border-border bg-muted/30 px-4 py-2.5">
               <dt className="text-xs text-muted-foreground">Accepted</dt>
               <dd className="tabular mt-0.5 text-sm font-medium">{formatDateTime(q.acceptedAt)}</dd>
             </div>
           ) : null}
           {(q.policies ?? []).length > 0 ? (
-            <div>
-              <dt className="text-xs text-muted-foreground">Policies (always the current ones)</dt>
+            <div className="rounded-lg border border-border bg-muted/30 px-4 py-2.5">
+              <dt className="text-xs text-muted-foreground">Policies (current versions)</dt>
               <dd className="mt-0.5 text-sm font-medium">{(q.policies ?? []).map((p) => `${p.kind.toLowerCase()} v${p.version}`).join(", ")}</dd>
             </div>
           ) : null}
         </dl>
+        <PriceGrid quotation={q} />
         <VenueRow
           venue={q.venue}
           onEdit={canEditDate ? () => setEditingVenue(true) : undefined}
@@ -481,7 +459,7 @@ function FlowDetail({ quotation: q, onConvert, showBilling }: { quotation: Quota
       <QuotationVersions quotationId={q.id} />
 
       <p className="px-1 text-xs text-muted-foreground">
-        Totals are worked out when the quotation is raised and stored, so a later change to a product&apos;s rate does not alter one that has already gone out.
+        Prices are fixed when a quotation is raised: a later rate change does not alter it.
       </p>
     </>
   );

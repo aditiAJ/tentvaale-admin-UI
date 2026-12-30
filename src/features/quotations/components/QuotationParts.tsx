@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Fragment } from "react";
 import { SetHeadingRow } from "@/features/quotations/components/SetHeadingRow";
 import { Card } from "@/components/ui/card";
-import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PHONE_HIDDEN, Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 export const STATUS_VARIANT: Record<QuotationBucket, "default" | "success" | "warning" | "destructive" | "outline"> = {
@@ -196,7 +196,7 @@ export function StatusStepper({ status, wasSent = true }: { status: QuotationSta
 
 // ---- money -----------------------------------------------------------------------------------
 
-/** The original breakdown: every figure as a labelled cell in a grid, the total large. The totals are the backend's. */
+/** The price laid out as a bill: what goes into it, the total, then the deposit and validity. The totals are the backend's. */
 export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
   const tax = q.tax && q.tax.rate != null ? q.tax : null;
   const taxedCharges = Boolean(tax?.chargesTaxed);
@@ -234,18 +234,31 @@ export function PriceGrid({ quotation: q }: { quotation: QuotationView }) {
       : { label: "Security deposit (refundable, not taxed)", value: formatMoney(q.totalSecurityDeposit) },
     { label: "Valid until", value: formatEventDate(q.validUntil) },
   ];
+  // Two halves side by side where there is room: what is charged, then the tax and what it comes to. One under the other,
+  // in the same order, where there is not.
+  const split = rows.findIndex((row) => row.label === "Taxable amount" || row.label === "GST");
   return (
-    <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-      {/* Labels can repeat (the same bundle added twice gives two equal discount rows), so the key adds the position. */}
-      {rows.map((row, index) => (
-        <div key={`${row.label}-${index}`}>
-          <dt className="text-xs text-muted-foreground">{row.label}</dt>
-          <dd className={cn("tabular mt-0.5", row.strong ? "text-xl font-semibold" : "text-base font-medium", row.muted && "text-muted-foreground")}>
-            {row.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="@container text-sm">
+      <div className="grid items-start gap-x-12 @xl:grid-cols-2">
+        {[rows.slice(0, split), rows.slice(split)].map((half, side) => (
+          <dl key={side}>
+            {/* Labels can repeat (the same bundle added twice gives two equal discount rows), so the key adds the position. */}
+            {half.map((row, index) => (
+              <div
+                key={`${row.label}-${index}`}
+                className={cn(
+                  "flex items-baseline justify-between gap-4 py-1",
+                  row.strong && "my-1 border-y border-border py-2 text-base font-semibold",
+                )}
+              >
+                <dt className={cn("min-w-0", !row.strong && "text-muted-foreground")}>{row.label}</dt>
+                <dd className={cn("tabular text-right", row.muted && "text-muted-foreground")}>{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -298,16 +311,17 @@ function LineRows({
   const media = useLineMedia();
   return (
     <TableWrapper>
-      <Table>
+      {/* Tighter cells and a smaller picture on a phone, so the item's name has room. */}
+      <Table className="max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
         <THead>
           <tr>
-            <TH className="w-12">Sr</TH>
+            <TH className={cn("w-12", PHONE_HIDDEN)}>Sr</TH>
             <TH>Item</TH>
             <TH className="text-right">Qty</TH>
-            <TH className="text-right">Days</TH>
-            <TH className="text-right">Rate / day</TH>
+            <TH className={cn("text-right", PHONE_HIDDEN)}>Days</TH>
+            <TH className={cn("text-right whitespace-nowrap", PHONE_HIDDEN)}>Rate / day</TH>
             <TH className="text-right">Amount</TH>
-            {stocks ? <TH className="w-56">Inventory</TH> : null}
+            {stocks ? <TH className="sm:w-56">Inventory</TH> : null}
           </tr>
         </THead>
         <TBody>
@@ -324,7 +338,7 @@ function LineRows({
               <Fragment key={line.id}>
               {startsSection ? (
                 <tr className="border-t border-border">
-                  <td colSpan={stocks ? 7 : 6} className="px-4 pt-2.5 pb-1 text-xs font-semibold tracking-wide text-primary uppercase">
+                  <td colSpan={stocks ? 7 : 6} className="px-4 pt-2.5 pb-1 text-xs font-semibold text-primary">
                     {section || "Other items"}
                   </td>
                 </tr>
@@ -354,11 +368,12 @@ function LineRows({
                 />
               ) : null}
               <TR>
-                <TD className="tabular text-muted-foreground">{before + index + 1}</TD>
+                <TD className={cn("tabular text-muted-foreground", PHONE_HIDDEN)}>{before + index + 1}</TD>
                 <TD>
                   <div className="flex items-center gap-2.5">
                     {/* A one-time line has no product to take a picture from: it shows the one uploaded for it. */}
                     <MediaThumb
+                      className="max-sm:size-8"
                       media={line.oneTime && line.imageUrl ? [mediaFromUrl(line.imageUrl)] : media(line.productId, line.variantId)}
                     />
                     <div className="min-w-0">
@@ -368,6 +383,9 @@ function LineRows({
                       {line.paint ? <Badge className="ml-1.5 align-middle">{line.paint.colour}</Badge> : null}
                       {line.categoryName ? <span className="block text-xs text-muted-foreground">{line.categoryName}</span> : null}
                       {line.remark ? <span className="block text-xs italic text-muted-foreground">{line.remark}</span> : null}
+                      <span className="tabular block text-xs text-muted-foreground sm:hidden">
+                        {formatMoney(line.unitRatePerDay)} a day · {line.rentalDays} {line.rentalDays === 1 ? "day" : "days"}
+                      </span>
                     </div>
                   </div>
                 </TD>
@@ -380,8 +398,8 @@ function LineRows({
                     </span>
                   ) : null}
                 </TD>
-                <TD className="tabular text-right">{line.rentalDays}</TD>
-                <TD className="tabular text-right">{formatMoney(line.unitRatePerDay)}</TD>
+                <TD className={cn("tabular text-right", PHONE_HIDDEN)}>{line.rentalDays}</TD>
+                <TD className={cn("tabular text-right", PHONE_HIDDEN)}>{formatMoney(line.unitRatePerDay)}</TD>
                 <TD className="tabular text-right font-medium">
                   {formatMoney(line.lineTotal)}
                   {line.paint ? <span className="block text-xs font-normal text-muted-foreground">+ {paintMoney(line.paint.amount)} repaint</span> : null}
@@ -568,9 +586,7 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
 export function VenueRow({ venue, onEdit }: { venue: QuotationVenue | null | undefined; onEdit?: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <MapPin className="size-4" />
-      </span>
+      <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       {venue ? (
         <>
           <div className="min-w-0 flex-1">

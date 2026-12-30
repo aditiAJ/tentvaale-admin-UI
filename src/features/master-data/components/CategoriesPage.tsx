@@ -20,6 +20,7 @@ import { CategoryDialog } from "@/features/master-data/components/CategoryDialog
 import { useCan } from "@/features/auth";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -112,7 +113,6 @@ export function CategoriesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Categories"
-        description="Groupings used to organise the product catalogue."
         actions={
           <>
             <Button variant="outline" onClick={() => setShowArchive((open) => !open)} aria-pressed={showArchive}>
@@ -149,7 +149,7 @@ export function CategoriesPage() {
             </button>
           ) : null}
         </div>
-        <div role="group" aria-label="Status" className="inline-flex rounded-md border border-border bg-card p-0.5">
+        <FilterRow aria-label="Status">
           {(
             [
               { value: "all", label: "All", count: data?.length ?? 0 },
@@ -157,22 +157,11 @@ export function CategoriesPage() {
               { value: "inactive", label: "Inactive", count: inactiveCount },
             ] as const
           ).map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setStatus(option.value)}
-              aria-pressed={status === option.value}
-              className={cn(
-                "h-8 rounded px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                status === option.value
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {option.label} <span className="text-[0.7rem] tabular opacity-70">{option.count}</span>
-            </button>
+            <FilterChip key={option.value} active={status === option.value} count={option.count} onClick={() => setStatus(option.value)}>
+              {option.label}
+            </FilterChip>
           ))}
-        </div>
+        </FilterRow>
         <p className="text-xs text-muted-foreground tabular" aria-live="polite">
           {isPending
             ? "Loading…"

@@ -3,6 +3,16 @@ import type { DepositStatus } from "@/features/deposits/types";
 
 type Tone = "default" | "success" | "warning" | "destructive";
 
+/** A few words for each stage, shown in the order list and on the dashboard. */
+export const ORDER_STATUS_HINT: Record<OrderStatus, string> = {
+  CONFIRMED: "Ready to dispatch",
+  DISPATCHED: "Out on rent",
+  INSTALLATION: "Being set up at the venue",
+  RETURNED: "Settle the deposit",
+  COMPLETED: "Returned and settled",
+  CANCELLED: "Stopped before dispatch",
+};
+
 /** Badge tones the order list and detail share. */
 export const ORDER_STATUS_VARIANT: Record<OrderStatus, Tone> = {
   CONFIRMED: "default",

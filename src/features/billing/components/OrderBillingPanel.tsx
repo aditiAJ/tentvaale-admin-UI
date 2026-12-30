@@ -32,6 +32,7 @@ import { EventList, PaymentRowActions, PaymentStatusCell, apiMessage as message 
 import { canMakeInvoicePdf, type InvoiceBody } from "@/features/billing/invoice/buildInvoiceDoc";
 import { downloadInvoicePdf } from "@/features/billing/invoice/downloadInvoicePdf";
 import { formatMoney } from "@/lib/money";
+import { formatDate } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -108,7 +109,7 @@ export function OrderBillingPanel({
         ) : null}
       </CardHeader>
       <CardContent className="space-y-5">
-        <dl className="grid gap-4 sm:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
           <Figure label="Order total" value={formatMoney(b.total)} />
           <Figure label="Credit applied" value={formatMoney(b.creditApplied)} />
           <Figure label="Received (verified)" value={formatMoney(b.verifiedPaid)} />
@@ -144,8 +145,8 @@ export function OrderBillingPanel({
         {b.payments.length === 0 ? (
           <p className="text-sm text-muted-foreground">No payment has been recorded yet.</p>
         ) : (
-          <TableWrapper>
-            <Table>
+          <TableWrapper className="max-sm:-mx-4 max-sm:w-auto max-sm:border-y max-sm:border-border">
+            <Table className="stacked">
               <THead>
                 <TR>
                   <TH>Date</TH>
@@ -188,7 +189,7 @@ export function OrderBillingPanel({
               {b.schedule.map((line) => (
                 <li key={line.id} className="flex items-center justify-between gap-3">
                   <span>
-                    {line.label} <span className="text-muted-foreground">due {line.dueOn}</span>
+                    {line.label} <span className="whitespace-nowrap text-muted-foreground">due {formatDate(line.dueOn)}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="tabular">{formatMoney(line.amount)}</span>
@@ -227,12 +228,12 @@ export function OrderBillingPanel({
             <h3 className="mb-2 text-sm font-medium">Documents</h3>
             <ul className="space-y-1 text-sm">
               {receipts.map((d) => (
-                <li key={d.id} className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2">
+                <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <FileText className="size-4 text-muted-foreground" />
                     {DOCUMENT_LABEL[d.kind]} <span className={d.cancelled ? "tabular line-through" : "tabular"}>{d.number}</span>
-                    <span className="text-muted-foreground">{d.issuedOn}</span>
-                    {d.cancelled ? <Badge variant="destructive">cancelled</Badge> : null}
+                    <span className="text-muted-foreground">{formatDate(d.issuedOn)}</span>
+                    {d.cancelled ? <Badge variant="destructive">Cancelled</Badge> : null}
                   </span>
                   <Link href={`/billing/document?id=${d.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     Open / print
@@ -256,10 +257,10 @@ function InvoiceRow({ invoice }: { invoice: BillingDocument }) {
       <div className="space-y-0.5">
         <p className="font-medium">
           <span className={invoice.cancelled ? "tabular line-through" : "tabular"}>{invoice.number}</span>{" "}
-          {invoice.cancelled ? <Badge variant="destructive">cancelled</Badge> : null}
+          {invoice.cancelled ? <Badge variant="destructive">Cancelled</Badge> : null}
         </p>
         <p className="text-muted-foreground">
-          Issued {invoice.issuedOn} · {formatMoney(invoice.total)}
+          Issued {formatDate(invoice.issuedOn)} · {formatMoney(invoice.total)}
           {body.summary && Number(body.summary.securityDeposit) > 0 ? " (includes the refundable deposit)" : ""}
         </p>
       </div>
@@ -298,7 +299,7 @@ function InvoiceRow({ invoice }: { invoice: BillingDocument }) {
 
 function Figure({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div>
+    <div className={strong ? "col-span-2 sm:col-span-1" : undefined}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={strong ? "tabular mt-0.5 text-lg font-semibold" : "tabular mt-0.5 font-semibold"}>{value}</dd>
     </div>
@@ -322,10 +323,10 @@ function PaymentRow({
 }) {
   return (
     <TR>
-      <TD>{payment.paidOn}</TD>
-      <TD>{payment.purpose === "DEPOSIT" ? "Deposit" : "Rental"}</TD>
-      <TD>{MODE_LABEL[payment.mode]}</TD>
-      <TD>
+      <TD data-label="Date" className="whitespace-nowrap">{formatDate(payment.paidOn)}</TD>
+      <TD data-label="For">{payment.purpose === "DEPOSIT" ? "Deposit" : "Rental"}</TD>
+      <TD data-label="Mode">{MODE_LABEL[payment.mode]}</TD>
+      <TD data-label="Reference">
         {payment.reference ?? "—"}
         {payment.proofUrl ? (
           <a href={payment.proofUrl} target="_blank" rel="noreferrer" className="ml-2 text-xs underline">
@@ -333,11 +334,11 @@ function PaymentRow({
           </a>
         ) : null}
       </TD>
-      <TD className="tabular text-right">{formatMoney(payment.amount)}</TD>
-      <TD>
+      <TD data-label="Amount" className="tabular text-right">{formatMoney(payment.amount)}</TD>
+      <TD data-label="Status">
         <PaymentStatusCell payment={payment} />
       </TD>
-      <TD>
+      <TD data-wide>
         <PaymentRowActions
           payment={payment}
           canEdit={canEdit}

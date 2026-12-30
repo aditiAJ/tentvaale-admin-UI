@@ -205,5 +205,6 @@ export async function deriveAvailability(signal?: AbortSignal): Promise<Availabi
     sku: row.sku,
     inStock: row.inStock,
     onRent: row.onRent,
+    variants: (row.variants ?? []).map((variant) => ({ ...variant, variantId: String(variant.variantId) })),
   }));
 }

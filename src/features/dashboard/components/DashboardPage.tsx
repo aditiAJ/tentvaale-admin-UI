@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCan } from "@/features/auth";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -8,9 +9,11 @@ import {
   QuotationPipeline,
   type PipelineStage,
 } from "@/features/dashboard/components/QuotationPipeline";
-import { ORDER_STATUSES, ORDER_STATUS_MEANING } from "@/features/orders/types";
+import { ORDER_STATUSES, type OrderStatus } from "@/features/orders/types";
+import { ORDER_STATUS_HINT } from "@/features/orders/display";
 import { formatMoney } from "@/lib/money";
-import { formatCount, HeroFigure, StatTile } from "@/components/ui/stat";
+import { statusLabel } from "@/lib/format";
+import { formatCount, StatTile } from "@/components/ui/stat";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,12 +39,21 @@ const STAGES: Omit<PipelineStage, "count">[] = [
   {
     label: "Converted",
     color: "--viz-stage-4",
-    description: "An order has been created from it. Terminal.",
+    description: "An order has been created from it.",
   },
 ];
 
+/** Orders still being worked on: confirmed, dispatched, at installation or returned and not yet settled. */
+function openOrders(byStatus: Partial<Record<OrderStatus, number>>): number {
+  return ORDER_STATUSES.filter((status) => status !== "COMPLETED" && status !== "CANCELLED").reduce(
+    (sum, status) => sum + (byStatus[status] ?? 0),
+    0,
+  );
+}
+
 export function DashboardPage() {
   const seesMoney = useCan("FINANCIALS_VIEW");
+  const opensOrders = useCan("ORDER_VIEW");
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: dashboardKeys.all,
     queryFn: ({ signal }) => getDashboard(signal),
@@ -60,7 +72,6 @@ export function DashboardPage() {
     <div className="space-y-4">
       <PageHeader
         title="Dashboard"
-        description="Headline figures for this company."
         actions={
           <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className={isFetching ? "animate-spin" : undefined} />
@@ -84,28 +95,24 @@ export function DashboardPage() {
       ) : null}
 
       {isPending ? (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Skeleton className="h-36 lg:col-span-2" />
-          <Skeleton className="h-36" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
         </div>
       ) : null}
 
       {data ? (
         <>
-          <div className="grid gap-4 lg:grid-cols-3">
-            {seesMoney ? <HeroFigure
-              className="lg:col-span-2"
-              label="Total order value"
-              value={formatMoney(data.totalOrderValue)}
-              hint={`Across ${formatCount(data.totalOrders)} ${
-                data.totalOrders === 1 ? "order" : "orders"
-              }.`}
-            /> : null}
-            <StatTile
-              label="Orders"
-              value={formatCount(data.totalOrders)}
-              hint="Every order ever raised for this company."
-            />
+          {/* The tiles share the whole width, however many this person sees. */}
+          <div className="grid grid-cols-2 gap-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+            {seesMoney ? <StatTile label="Total order value" value={formatMoney(data.totalOrderValue)} hint="Across all orders" /> : null}
+            <StatTile label="Orders" value={formatCount(data.totalOrders)} hint="All time" />
+            {data.ordersByStatus ? (
+              <StatTile label="Open orders" value={formatCount(openOrders(data.ordersByStatus))} hint="Not yet completed or cancelled" />
+            ) : null}
+            <StatTile label="Awaiting customer" value={formatCount(data.sentQuotations)} hint="Quotations sent, no decision yet" />
           </div>
 
           {data.ordersByStatus ? (
@@ -114,15 +121,28 @@ export function DashboardPage() {
                 <CardTitle>Orders by status</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  {ORDER_STATUSES.map((status) => (
-                    <StatTile
-                      key={status}
-                      label={status.charAt(0) + status.slice(1).toLowerCase()}
-                      value={formatCount(data.ordersByStatus?.[status] ?? 0)}
-                      hint={ORDER_STATUS_MEANING[status]}
-                    />
-                  ))}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  {ORDER_STATUSES.map((status) => {
+                    const tile = (
+                      <StatTile
+                        className="h-full"
+                        label={statusLabel(status)}
+                        value={formatCount(data.ordersByStatus?.[status] ?? 0)}
+                        hint={ORDER_STATUS_HINT[status]}
+                      />
+                    );
+                    return opensOrders ? (
+                      <Link
+                        key={status}
+                        href={`/orders?status=${status.toLowerCase()}`}
+                        className="rounded-lg outline-none transition-colors hover:[&>div]:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        {tile}
+                      </Link>
+                    ) : (
+                      <div key={status}>{tile}</div>
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -136,7 +156,6 @@ export function DashboardPage() {
               <QuotationPipeline stages={stages} />
             </CardContent>
           </Card>
-
         </>
       ) : null}
     </div>

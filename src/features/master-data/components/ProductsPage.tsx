@@ -175,7 +175,6 @@ export function ProductsPage({
       {initialCategoryId || initialSubCategoryId ? <BackButton fallback="/master-data/categories" /> : null}
       <PageHeader
         title="Products"
-        description="The rental catalogue for this company."
         actions={
           <>
             {showArchive ? null : (

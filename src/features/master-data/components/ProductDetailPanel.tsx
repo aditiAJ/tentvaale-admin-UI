@@ -41,7 +41,7 @@ function variantType(product: ProductView, attributeFacetIds: string[] | undefin
 }
 
 const CARD = "rounded-xl border border-border bg-background";
-const TH = "px-3 py-2 text-[0.7rem] font-semibold tracking-wide text-muted-foreground uppercase whitespace-nowrap";
+const TH = "px-3 py-2 text-xs font-semibold text-muted-foreground whitespace-nowrap";
 const TD = "px-3 py-1.5 align-middle";
 
 function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {

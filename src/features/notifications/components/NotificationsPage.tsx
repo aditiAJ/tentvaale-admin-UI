@@ -19,7 +19,7 @@ import {
   type DeliveryStatus,
   type NotificationLogView,
 } from "@/features/notifications/types";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, statusLabel } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -54,12 +54,14 @@ const STATUS_STYLE: Record<
   SKIPPED: { variant: "default", icon: CircleSlash },
 };
 
+const channelLabel = (channel: string) => (channel === "WHATSAPP" ? "WhatsApp" : channel === "SMS" ? "SMS" : statusLabel(channel));
+
 function StatusBadge({ status }: { status: DeliveryStatus }) {
   const { variant, icon: Icon } = STATUS_STYLE[status];
   return (
     <Badge variant={variant} title={DELIVERY_STATUS_MEANING[status]}>
       <Icon className="size-3" aria-hidden="true" />
-      {status}
+      {statusLabel(status)}
     </Badge>
   );
 }
@@ -117,7 +119,6 @@ export function NotificationsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Notifications"
-        description="What was sent to customers, and what was not."
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -141,7 +142,7 @@ export function NotificationsPage() {
           <option value="">All channels</option>
           {CHANNELS.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {channelLabel(value)}
             </option>
           ))}
         </Select>
@@ -155,7 +156,7 @@ export function NotificationsPage() {
           <option value="">All statuses</option>
           {DELIVERY_STATUSES.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {statusLabel(value)}
             </option>
           ))}
         </Select>
@@ -216,7 +217,7 @@ export function NotificationsPage() {
 
       <Card>
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
                 <TH>Attempted</TH>
@@ -232,16 +233,16 @@ export function NotificationsPage() {
 
               {visible.map((row) => (
                 <TR key={row.id}>
-                  <TD className="tabular whitespace-nowrap text-muted-foreground">
+                  <TD data-label="Attempted" className="tabular whitespace-nowrap text-muted-foreground">
                     {formatDateTime(row.attemptedAt)}
                   </TD>
-                  <TD>
-                    <Badge variant="outline">{row.channel}</Badge>
+                  <TD data-label="Channel">
+                    <Badge variant="outline">{channelLabel(row.channel)}</Badge>
                   </TD>
-                  <TD className="max-w-56 truncate">{row.recipient}</TD>
-                  <TD className="font-mono text-xs">{row.subjectReference}</TD>
-                  <TD className="text-muted-foreground">{row.templateKey}</TD>
-                  <TD>
+                  <TD data-label="Recipient" className="max-w-56 sm:truncate">{row.recipient}</TD>
+                  <TD data-label="Subject" className="font-mono text-xs">{row.subjectReference}</TD>
+                  <TD data-label="Template" className="text-muted-foreground">{row.templateKey}</TD>
+                  <TD data-wide>
                     <StatusBadge status={row.status} />
                     {row.failureReason ? (
                       <span className="mt-1 block max-w-64 text-xs text-destructive">

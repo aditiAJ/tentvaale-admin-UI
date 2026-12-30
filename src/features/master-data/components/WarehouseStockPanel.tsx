@@ -28,6 +28,7 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { formatCount, StatTile } from "@/components/ui/stat";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { UnitTag, useProductUnits } from "@/features/master-data/units";
 import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -282,9 +283,9 @@ export function WarehouseStockPanel({
             : "transition-colors"
         }
       >
-        <TD>
+        <TD data-wide>
           {indented ? (
-            <span className="pl-5 text-muted-foreground">{variant ?? "Main product"}</span>
+            <span className="pl-3 text-muted-foreground sm:pl-5">{variant ?? "Main product"}</span>
           ) : (
             <>
               <span className="font-medium">{entry.productName}</span>
@@ -292,10 +293,8 @@ export function WarehouseStockPanel({
             </>
           )}
           {entry.sku ? <span className="block font-mono text-[0.7rem] text-muted-foreground">{entry.sku}</span> : null}
-          {/* On a phone the Placed column is hidden; its number is kept here. */}
-          <span className="block text-xs text-muted-foreground sm:hidden">Placed {formatCount(Math.min(entry.placed ?? 0, entry.quantity))}</span>
         </TD>
-        <TD className="tabular text-right">
+        <TD data-label="In stock" className="tabular text-right">
           {editing ? (
             <Input
               autoFocus
@@ -316,20 +315,20 @@ export function WarehouseStockPanel({
             </>
           )}
         </TD>
-        <TD className="tabular hidden text-right text-muted-foreground sm:table-cell">
+        <TD data-label="Placed" className="tabular hidden text-right text-muted-foreground sm:table-cell">
           {entry.placed === undefined ? "–" : formatCount(Math.min(entry.placed, entry.quantity))}
           {entry.placed === undefined ? null : <UnitTag unit={unit} />}
         </TD>
-        <TD className="tabular text-right">{entry.placed === undefined ? "–" : unplacedCell(unplaced, entry.quantity)}</TD>
-        <TD className="tabular hidden text-right text-muted-foreground md:table-cell">
+        <TD data-label="Not placed yet" className="tabular text-right">{entry.placed === undefined ? "–" : unplacedCell(unplaced, entry.quantity)}</TD>
+        <TD data-label="Out on rent" className="tabular hidden text-right text-muted-foreground md:table-cell">
           {level ? formatCount(level.onRent) : "–"}
         </TD>
-        <TD className={cn("tabular text-right font-medium", level?.status === "LOW" && "text-destructive")}>
+        <TD data-label="Available" className={cn("tabular text-right font-medium", level?.status === "LOW" && "text-destructive")}>
           {level ? formatCount(level.available) : "–"}
         </TD>
-        <TD className="tabular text-right">
+        <TD data-label="Minimum" className="tabular text-right">
           {editingMinimum ? (
-            <div className="flex items-center justify-end gap-1">
+            <div className="flex items-center gap-1 sm:justify-end">
               <Input
                 autoFocus
                 value={editMinimum}
@@ -368,10 +367,10 @@ export function WarehouseStockPanel({
             <span className="text-muted-foreground">–</span>
           )}
         </TD>
-        <TD>{statusCell(level)}</TD>
+        <TD data-label="Status">{statusCell(level)}</TD>
         {showActions ? (
-          <TD>
-            <div className="flex justify-end gap-1">
+          <TD data-wide>
+            <div className="flex flex-wrap gap-1 sm:flex-nowrap sm:justify-end">
               {editing ? (
                 <>
                   <Button size="sm" variant="ghost" aria-label="Save quantity" disabled={save.isPending} onClick={() => commitEdit(entry)}>
@@ -509,54 +508,53 @@ export function WarehouseStockPanel({
       ) : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatTile label="Products" value={loaded ? formatCount(productCount) : "–"} hint="kept in this warehouse" />
-        <StatTile label="In stock" value={loaded ? formatCount(totalUnits) : "–"} hint="units this warehouse owns" />
-        <StatTile label="Placed" value={loaded ? formatCount(totalPlaced) : "–"} hint="units with a location" />
+        <StatTile label="Products" value={loaded ? formatCount(productCount) : "–"} />
+        <StatTile label="In stock" value={loaded ? formatCount(totalUnits) : "–"} />
+        <StatTile label="Placed" value={loaded ? formatCount(totalPlaced) : "–"} />
         <StatTile
           label="Not placed yet"
           value={loaded ? formatCount(totalUnplaced) : "–"}
-          hint={loaded && totalUnplaced === 0 ? "everything has a location" : "units still without a location"}
+          hint={loaded && totalUnplaced === 0 ? "everything has a location" : undefined}
           className={loaded && totalUnplaced > 0 ? "border-[color-mix(in_srgb,var(--warning)_45%,transparent)]" : undefined}
         />
         <StatTile
           label="Low stock"
           value={levels.data ? formatCount(lowCount) : "–"}
-          hint={levels.data ? `below their minimum · ${formatCount(totalOnRent)} units out on rent` : "available below the minimum"}
+          hint={levels.data ? `${formatCount(totalOnRent)} units out on rent` : undefined}
           className={lowCount > 0 ? "border-[color-mix(in_srgb,var(--destructive)_45%,transparent)]" : undefined}
         />
       </div>
-      <p className="text-xs text-muted-foreground">
-        <strong className="font-medium text-foreground">In stock</strong> is what the warehouse owns.{" "}
-        <strong className="font-medium text-foreground">Placed</strong> is the part given a location in the Layout.{" "}
-        <strong className="font-medium text-foreground">Not placed yet</strong> is the rest. It is still available to
-        rent; it just has no recorded shelf.{" "}
-        <strong className="font-medium text-foreground">Out on rent</strong> is what has been dispatched and not come
-        back; pieces recorded as not returned stay counted here, so do not also lower In stock for them.{" "}
-        <strong className="font-medium text-foreground">Available</strong> is In stock minus Out on rent. A{" "}
-        <strong className="font-medium text-foreground">Minimum</strong> above 0 raises a low stock alert when Available
-        falls below it.
-      </p>
+      <details className="text-xs text-muted-foreground">
+        <summary className="w-fit cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+          What do these columns mean?
+        </summary>
+        <dl className="mt-2 max-w-3xl space-y-1">
+          {(
+            [
+              ["In stock", "what the warehouse owns."],
+              ["Placed", "the part given a location in the Layout."],
+              ["Not placed yet", "the rest. It can still be rented; it just has no recorded shelf."],
+              ["Out on rent", "dispatched and not back. Pieces recorded as not returned stay counted here, so do not also lower In stock for them."],
+              ["Available", "In stock minus Out on rent."],
+              ["Minimum", "above 0, a low stock alert is raised when Available falls below it."],
+            ] as const
+          ).map(([term, meaning]) => (
+            <div key={term}>
+              <dt className="inline font-medium text-foreground">{term}</dt>
+              <dd className="inline">: {meaning}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+        <FilterRow aria-label="Show">
           {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                filter === f.id
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted",
-              )}
-            >
+            <FilterChip key={f.id} active={filter === f.id} count={loaded ? counts[f.id] : undefined} onClick={() => setFilter(f.id)}>
               {f.label}
-              {loaded ? <span className="tabular ml-1.5 text-muted-foreground">{counts[f.id]}</span> : null}
-            </button>
+            </FilterChip>
           ))}
-        </div>
+        </FilterRow>
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -571,10 +569,10 @@ export function WarehouseStockPanel({
 
       <div className="overflow-hidden rounded-md border border-border">
         <TableWrapper>
-          <Table>
+          <Table className="stacked">
             <THead>
               <tr>
-                <TH>Product</TH>
+                <TH className="sm:min-w-36">Product</TH>
                 <TH className="text-right" title="Units this warehouse owns">In stock</TH>
                 <TH className="hidden text-right sm:table-cell" title="Units given a location in the Layout">Placed</TH>
                 <TH className="text-right" title="In stock minus Placed">Not placed yet</TH>
@@ -595,19 +593,19 @@ export function WarehouseStockPanel({
                   <Fragment key={first.productId}>
                     {grouped ? (
                       <TR className="bg-muted/40">
-                        <TD>
+                        <TD data-wide>
                           <span className="font-medium">{first.productName}</span>
                           <span className="ml-2 text-xs text-muted-foreground">{lines.length} variants</span>
                         </TD>
-                        <TD className="tabular text-right font-medium">{formatCount(sum((line) => line.quantity))}</TD>
-                        <TD className="tabular hidden text-right font-medium text-muted-foreground sm:table-cell">
+                        <TD data-label="In stock" className="tabular text-right font-medium">{formatCount(sum((line) => line.quantity))}</TD>
+                        <TD data-label="Placed" className="tabular hidden text-right font-medium text-muted-foreground sm:table-cell">
                           {formatCount(sum((line) => Math.min(line.placed ?? 0, line.quantity)))}
                         </TD>
-                        <TD className="tabular text-right">{unplacedCell(sum(unplacedOf), sum((line) => line.quantity))}</TD>
-                        <TD className="tabular hidden text-right font-medium text-muted-foreground md:table-cell">
+                        <TD data-label="Not placed yet" className="tabular text-right">{unplacedCell(sum(unplacedOf), sum((line) => line.quantity))}</TD>
+                        <TD data-label="Out on rent" className="tabular hidden text-right font-medium text-muted-foreground md:table-cell">
                           {levels.data ? formatCount(sum((line) => levelOf(line)?.onRent ?? 0)) : "–"}
                         </TD>
-                        <TD className="tabular text-right font-medium">
+                        <TD data-label="Available" className="tabular text-right font-medium">
                           {levels.data ? formatCount(sum((line) => levelOf(line)?.available ?? 0)) : "–"}
                         </TD>
                         <TD />

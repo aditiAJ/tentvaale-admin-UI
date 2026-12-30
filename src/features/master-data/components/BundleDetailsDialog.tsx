@@ -82,7 +82,7 @@ export function BundleDetailsDialog({
 
         {bundle.highlights.length > 0 ? (
           <section aria-label="Highlights">
-            <h3 className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-primary uppercase">Highlights</h3>
+            <h3 className="mb-1.5 text-xs font-semibold text-primary">Highlights</h3>
             <ul className="space-y-1 text-sm">
               {bundle.highlights.map((line) => (
                 <li key={line} className="flex items-start gap-2">
@@ -96,7 +96,7 @@ export function BundleDetailsDialog({
 
         {bundle.occasions.length > 0 ? (
           <section aria-label="Occasions">
-            <h3 className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-primary uppercase">Occasions</h3>
+            <h3 className="mb-1.5 text-xs font-semibold text-primary">Occasions</h3>
             <div className="flex flex-wrap gap-1.5">
               {bundle.occasions.map((occasion) => (
                 <Badge
@@ -112,7 +112,7 @@ export function BundleDetailsDialog({
         ) : null}
 
         <section aria-label="What's inside">
-          <h3 className="mb-1.5 text-[0.7rem] font-semibold tracking-wide text-primary uppercase">What&apos;s inside</h3>
+          <h3 className="mb-1.5 text-xs font-semibold text-primary">What&apos;s inside</h3>
           {bundle.components.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-sm text-muted-foreground">
               No products in this bundle yet.

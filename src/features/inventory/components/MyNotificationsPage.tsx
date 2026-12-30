@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { FilterChip, FilterRow } from "@/components/ui/filter-chip";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
@@ -45,7 +46,7 @@ export function MyNotificationsPage() {
     <div className="space-y-4">
       <PageHeader
         title="My notifications"
-        description="Low stock alerts sent to you. Marking one read affects only you."
+        description="Marking one read affects only you."
         actions={
           <Button variant="outline" disabled={unread === 0 || readAll.isPending} onClick={() => readAll.mutate()}>
             <CheckCheck />
@@ -54,35 +55,28 @@ export function MyNotificationsPage() {
         }
       />
 
-      <div role="group" aria-label="Show" className="flex gap-1.5">
+      <FilterRow aria-label="Show">
         {(
           [
             [false, "All"],
             [true, "Unread"],
           ] as const
         ).map(([value, label]) => (
-          <button
+          <FilterChip
             key={label}
-            type="button"
-            aria-pressed={unreadOnly === value}
+            active={unreadOnly === value}
+            count={value && inbox.data ? unread : undefined}
             onClick={() => {
               setUnreadOnly(value);
               setPage(1);
             }}
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              unreadOnly === value
-                ? "border-primary bg-primary/10 text-foreground"
-                : "border-border bg-card text-muted-foreground hover:bg-muted",
-            )}
           >
             {label}
-            {value && inbox.data ? <span className="tabular ml-1.5 text-muted-foreground">{unread}</span> : null}
-          </button>
+          </FilterChip>
         ))}
-      </div>
+      </FilterRow>
 
-      <div className="overflow-hidden rounded-md border border-border">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         {inbox.isPending ? <p className="px-3 py-4 text-sm text-muted-foreground">Loading…</p> : null}
         {inbox.isError ? (
           <EmptyState
@@ -111,7 +105,7 @@ export function MyNotificationsPage() {
                   {entry.readAt ? null : <span className="sr-only"> (unread)</span>}
                 </span>
                 <span className="block text-xs text-muted-foreground">{entry.text}</span>
-                <span className="block text-[0.7rem] text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
+                <span className="block text-xs text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
               </button>
               {entry.readAt ? null : (
                 <Button size="sm" variant="ghost" disabled={readOne.isPending} onClick={() => readOne.mutate(entry.id)}>

@@ -178,7 +178,8 @@ export function ReturnGoodsFields({
             <li key={k} className={cn("space-y-2 p-3", short > 0 && "bg-warning/5")}>
               <div className="flex flex-wrap items-center gap-3">
                 <ProductPicture product={product} variantId={e.variantId ?? undefined} className="size-10 shrink-0 rounded-lg" />
-                <div className="min-w-0 flex-1">
+                {/* The basis keeps the name readable: on a phone the stepper drops to its own line. */}
+                <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate text-sm font-medium">
                     {product?.name ?? orderNames.get(e.productId) ?? e.productId}
                     {variant ? <span className="font-normal text-muted-foreground"> · {variant}</span> : null}
@@ -189,7 +190,7 @@ export function ReturnGoodsFields({
                     {warehouses.data?.find((w) => w.id === e.warehouseId)?.name ?? "warehouse " + e.warehouseId}
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="ml-auto flex items-center gap-1">
                   <span className="mr-1 text-xs text-muted-foreground">Came back</span>
                   <QuantityStepper
                     value={row.back}
