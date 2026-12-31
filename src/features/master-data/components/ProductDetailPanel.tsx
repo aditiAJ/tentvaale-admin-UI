@@ -354,7 +354,7 @@ export function ProductDetailPanel({
               <ProductCalculatorsSection
                 productId={product.id}
                 variants={list.map((v) => ({ id: v.id, name: v.name }))}
-                perRunningFoot={product.rateType === "RFt"}
+                rateType={product.rateType}
               />
             </Section>
           ) : null}

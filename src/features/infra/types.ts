@@ -1,3 +1,4 @@
+import type { LineSize } from "./calcs";
 import type { InfraItemType } from "./items";
 
 export interface InfraWarehouseStock {
@@ -31,12 +32,14 @@ export interface InfraItem {
   stock: number;
   /** A barricade's stock in running feet, as its product keeps it; `stock` is then whole barricades. */
   stockFeet?: number | null;
+  /** How its product is charged and its stock kept: a cloth in running feet or in square feet. */
+  rateType?: "QTY" | "RFT" | "SQFT" | null;
   warehouses: InfraWarehouseStock[];
 }
 
 export type InfraRuleKind = "DECIMAL" | "INTEGER" | "BOOLEAN" | "FIXED";
 
-/** One calculator rule (D1 to D14) and whether the client has confirmed it. */
+/** One calculator rule (D1 to D15) and whether the client has confirmed it. */
 export interface InfraRule {
   key: string;
   code: string;
@@ -140,7 +143,12 @@ export interface MandapLayout {
   beamsAlongWidth: number;
   crossSupports: number;
   beamTotals: Record<string, number>;
+  /** One for each grid. Not on a calculation saved before ceilings were counted, and neither is their fabric. */
+  ceilings?: number;
+  /** The ceilings' cloth: the flat area, the area with the allowance, and what that takes of the cloth. */
+  fabric?: { areaSqFt: number; allowancePercent: number; neededSqFt: number; rollWidthFt?: number | null; quantity: number; unit: "ft" | "sq ft" };
   lines: RequirementLine[];
+  rulesUsed?: string[];
 }
 
 export interface StageTile {
@@ -311,6 +319,12 @@ export interface MandapInputs {
   grid: "15x15" | "15x20";
   pillarHeightFt: number;
   grouted: boolean;
+  /** The infra item that is the ceilings' cloth; none while there is none it could be. */
+  fabricItemId?: number | null;
+  /** On a saved calculation: the size its quotation line had then, when that is charged by area. */
+  lineLengthFt?: number | null;
+  lineWidthFt?: number | null;
+  lineArea?: number | null;
 }
 
 export interface EventSetupInput {
@@ -324,8 +338,8 @@ export interface EventSetupInput {
   units?: number;
 }
 
-/** The quotation line a calculation is for (ADR-024). */
-export interface CalculationLine {
+/** The quotation line a calculation is for (ADR-024), with its size (see LineSize) when a mandap is charged by area. */
+export interface CalculationLine extends Partial<LineSize> {
   productId: number;
   variantId?: number | null;
   functionName?: string | null;
@@ -343,8 +357,9 @@ export interface CalculationSummary {
   quotationId?: string;
   orderId?: string;
   toOutsource: number;
-  /** Feet of fabric to source outside, apart from the pieces in toOutsource. */
+  /** The fabric to source outside, apart from the pieces in toOutsource, and what it is counted in. */
   fabricToOutsource: number;
+  fabricUnit?: "ft" | "sq ft" | null;
   /** The linked quotation's or order's event date moved after this was saved. */
   eventDateChanged: boolean;
   createdAt: string;
@@ -360,6 +375,8 @@ export interface CalculationSummary {
   lineChange?: LineChange | null;
   /** The calculation that replaced this one when it was recalculated. */
   replacedById?: number | null;
+  /** A mandap charged by area: the size of the quotation line it goes with now. */
+  lineSize?: LineSize | null;
 }
 
 /**
@@ -375,6 +392,8 @@ export interface LineChange {
   undated?: boolean;
   /** A barricade or panelling line's running feet now, when they changed. */
   feet?: number | null;
+  /** A mandap line's size now, when it changed. */
+  size?: LineSize | null;
 }
 
 export interface AllocationLine {

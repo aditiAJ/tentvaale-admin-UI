@@ -49,7 +49,7 @@ import { Alert } from "@/components/ui/alert";
 import { InventoryChip, SetStockBadge, StockSummary, type LineStock } from "@/features/quotations/components/InventoryChip";
 import { calculationKeys, listCalculations, listCalculators } from "@/features/infra/api";
 import { LineMaterials } from "@/features/infra/components/LineMaterials";
-import { sharedLines } from "@/features/infra/calcs";
+import { mandapSize, sharedLines } from "@/features/infra/calcs";
 import { ProductPickerPanel, pictureOf, type ChosenProduct } from "@/features/quotations/components/ProductPickerPanel";
 import { formatEventDate, formatTime } from "@/features/quotations/components/QuotationParts";
 import { FunctionsCard, type FunctionValues } from "@/features/quotations/components/FunctionsCard";
@@ -734,9 +734,24 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     queryFn: ({ signal }) => listCalculations(signal, infraLink ?? undefined),
     enabled: seesInfra && Boolean(infraLink),
   });
+  /** The size a line's mandap is worked out from, as saved: the materials are for the saved line. */
+  const mandapSizeOf = (line: (typeof watchedLines)[number]) => {
+    const stored = line.lineId ? storedLines.get(line.lineId) : undefined;
+    const saved = stored?.productId === line.productId ? stored : undefined;
+    return mandapSize(calculators.data, {
+      productId: line.productId,
+      variantId: line.variantId,
+      rateType: rateTypeFor(line),
+      quantity: saved?.quantity ?? line.quantity,
+      lengthFt: saved?.lengthFt,
+      widthFt: saved?.widthFt,
+    });
+  };
   // What a line's materials are worked out for: lines of the same product, variant and function share one calculation.
-  // A line priced by the piece is that many structures; one priced by area or length is one.
+  // A line priced by the piece is that many structures; one priced by area or length is one, and each size of a mandap
+  // priced by area is worked out on its own.
   const materialsLine = (line: (typeof watchedLines)[number], rateType: string | null, fn?: { name: string; date: string }) => {
+    const size = mandapSizeOf(line);
     const shared = sharedLines(
       watchedLines
         .filter((other) => other?.productId && !other.oneTime && !setLineOf(other))
@@ -746,8 +761,9 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
           functionName: functions.find((candidate) => candidate.key === other.functionKey)?.name,
           quantity: other.quantity,
           rentalDays: other.rentalDays,
+          size: size ? mandapSizeOf(other) : undefined,
         })),
-      { productId: line.productId!, variantId: line.variantId, functionName: fn?.name },
+      { productId: line.productId!, variantId: line.variantId, functionName: fn?.name, size },
       !rateType || rateType === "Qty",
     );
     return {
@@ -756,6 +772,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       productName: productsById.get(line.productId!)?.name ?? "this line",
       units: shared.units,
       feet: rateType === "RFt" ? shared.total : undefined,
+      size,
       shared: shared.count,
       rentalDays: shared.rentalDays,
       functionName: fn?.name || undefined,

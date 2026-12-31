@@ -62,7 +62,7 @@ const TABS: { key: TabKey; label: string; hint: string; icon: LucideIcon }[] = [
   { key: "numbering", label: "Numbering", hint: "Quotation, order, invoice numbers", icon: Hash },
   { key: "policies", label: "Policies", hint: "Terms, cancellation, damage, delivery", icon: ScrollText },
   { key: "loading-quotes", label: "Storefront loading quotes", hint: "Quotes shown while storefront pages load", icon: Quote },
-  { key: "infra-rules", label: "Infra rules", hint: "Calculator rules D1 to D14 and what is confirmed", icon: Ruler },
+  { key: "infra-rules", label: "Infra rules", hint: "Calculator rules D1 to D15 and what is confirmed", icon: Ruler },
 ];
 
 /** The company details as the form holds them: text, so a half-typed number is never lost. */

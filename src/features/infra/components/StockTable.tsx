@@ -29,17 +29,23 @@ export function StockTable({ stock, caption }: { stock: StockResult; caption?: s
             </tr>
           </THead>
           <TBody>
-            {stock.lines.map((line) => (
+            {stock.lines.map((line) => {
+              // A ceiling is only a count: what is checked is its fabric, on a line of its own.
+              const counted = line.itemType === "CEILING";
+              const none = <span className="font-normal text-muted-foreground">—</span>;
+              return (
               <TR key={line.key}>
                 <TD className="whitespace-normal">
                   <div className="font-medium">{line.sizeLabel ?? line.key}</div>
                   {line.structuralUse ? <div className="text-xs text-muted-foreground">{line.structuralUse}</div> : null}
-                  {line.note ? <div className="text-xs text-[var(--warning)]">{line.note}</div> : null}
+                  {line.note ? <div className={cn("text-xs", counted ? "text-muted-foreground" : "text-[var(--warning)]")}>{line.note}</div> : null}
                 </TD>
                 <TD className="text-right tabular-nums">{line.required}</TD>
-                <TD className="text-right tabular-nums">{line.fromSelectedWarehouse}</TD>
+                <TD className="text-right tabular-nums">{counted ? none : line.fromSelectedWarehouse}</TD>
                 <TD className="text-right tabular-nums">
-                  {stock.useOtherWarehouses ? (
+                  {counted ? (
+                    none
+                  ) : stock.useOtherWarehouses ? (
                     line.fromOtherWarehouses
                   ) : line.availableToTransfer > 0 ? (
                     <span className="text-xs text-muted-foreground">{line.availableToTransfer} available to transfer</span>
@@ -48,10 +54,11 @@ export function StockTable({ stock, caption }: { stock: StockResult; caption?: s
                   )}
                 </TD>
                 <TD className={cn("text-right font-medium tabular-nums", line.toOutsource > 0 && "text-[var(--warning)]")}>
-                  {line.toOutsource}
+                  {counted ? none : line.toOutsource}
                 </TD>
               </TR>
-            ))}
+              );
+            })}
             <TR>
               <TD className="font-medium">{withFabric ? "Total pieces" : "Total"}</TD>
               <TD className="text-right font-medium tabular-nums">{totals.required}</TD>

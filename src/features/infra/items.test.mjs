@@ -1,7 +1,7 @@
 // Run with `npm test`. Node's own test runner reads the TypeScript module directly.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSpec, feetText, fieldsFor, profileLabel } from "./items.ts";
+import { buildSpec, feetText, fieldsFor, profileLabel, usableFabrics } from "./items.ts";
 
 const draft = (over) => ({
   itemType: "BEAM", heightFt: "", lengthFt: "", widthFt: "", profile: "", interlocking: true,
@@ -33,8 +33,19 @@ test("a barricade without a length is as long as its product, which the server r
   assert.ok(buildSpec(draft({ itemType: "BARRICADE", lengthFt: "0" })).errors.lengthFt);
 });
 
-test("fabric has no size to give", () => {
+test("fabric gives only its roll width, and may leave it out", () => {
   assert.deepEqual(buildSpec(draft({ itemType: "FABRIC", heightFt: "12" })), { body: { itemType: "FABRIC" } });
+  assert.deepEqual(buildSpec(draft({ itemType: "FABRIC", widthFt: "4.5" })), { body: { itemType: "FABRIC", widthFt: 4.5 } });
+  assert.ok(buildSpec(draft({ itemType: "FABRIC", widthFt: "0" })).errors.widthFt);
+});
+
+test("a panelling takes a cloth in running feet; ceilings one by area, or one whose roll width is known", () => {
+  const cloth = (id, rateType, over) => ({ id, itemType: "FABRIC", productFound: true, productId: id, rateType, ...over });
+  const items = [cloth(1, "RFT"), cloth(2, "RFT", { widthFt: 5 }), cloth(3, "SQFT"), cloth(4, "SQFT", { productFound: false }), { ...cloth(5, "RFT"), itemType: "BEAM" }];
+  const ids = (calcType, quoted) => usableFabrics(items, calcType, quoted).map((i) => i.id);
+  assert.deepEqual(ids("PANELLING", 9), [1, 2]);
+  assert.deepEqual(ids("PLAIN_MANDAP", 9), [2, 3]);
+  assert.deepEqual(ids("PLAIN_MANDAP", 3), [2], "never the quoted product itself");
 });
 
 test("missing or wrong sizes are named by field", () => {

@@ -16,17 +16,21 @@ import {
   TRUSS_CENTRES,
   TRUSS_PROFILES,
   TRUSS_STYLES,
+  ceilingText,
   isFeet,
+  lineSizeText,
   parsePositions,
   platformSummary,
   rangeLabel,
   suggestionsIn,
   type SizeSuggestion,
 } from "@/features/infra/calcs";
+import { usableFabrics } from "@/features/infra/items";
 import type {
   BarricadeInputs,
   BarricadePreview,
   CalculationDetail,
+  CalculationLine,
   EventSetupInput,
   MandapInputs,
   MandapPreview,
@@ -104,8 +108,8 @@ export interface CalculatorFor {
   eventEnd: string;
   quotationId?: string;
   orderId?: string;
-  /** The line, by what survives editing the quotation. */
-  line: { productId: number; variantId?: number | null; functionName?: string | null };
+  /** The line, by what survives editing the quotation; with its size for a mandap charged by area. */
+  line: CalculationLine;
   /** The line's running feet, when it is priced per running foot. */
   lineFeet?: number;
   /** How many of the structure the line is for; every material is multiplied by it. */
@@ -157,6 +161,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
   );
   const [pillarsBy, setPillarsBy] = useState<"spacing" | "count">(i.pillarCount != null ? "count" : "spacing");
   const [pillarValue, setPillarValue] = useState(str(i.pillarCount ?? i.spacingFt));
+  // The cloth of a panelling or of a mandap's ceilings
   const [chosenFabric, setChosenFabric] = useState(str(i.fabricItemId));
   // Truss
   const [trussStyle, setTrussStyle] = useState<TrussStyle>(i.style === "LEHARIYA" ? "LEHARIYA" : "STANDARD");
@@ -188,9 +193,10 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
   const [calculatedFor, setCalculatedFor] = useState<string | null>(null);
 
   const warehouses = useQuery({ queryKey: masterDataKeys.warehouses, queryFn: ({ signal }) => listWarehouses(signal) });
-  const infraItems = useQuery({ queryKey: infraKeys.items, queryFn: ({ signal }) => listInfraItems(signal), enabled: kind === "PANELLING" });
-  // The cloths a panelling can use, never the quoted panelling itself. The only one there is needs no choosing.
-  const fabrics = (infraItems.data ?? []).filter((item) => item.itemType === "FABRIC" && item.productFound && item.productId !== context.line.productId);
+  const clothKind = kind === "PANELLING" || kind === "PLAIN_MANDAP" ? kind : null;
+  const infraItems = useQuery({ queryKey: infraKeys.items, queryFn: ({ signal }) => listInfraItems(signal), enabled: clothKind !== null });
+  // The cloths this structure can use. The only one there is needs no choosing.
+  const fabrics = clothKind ? usableFabrics(infraItems.data ?? [], clothKind, context.line.productId) : [];
   const fabricId = fabrics.some((f) => String(f.id) === chosenFabric) ? chosenFabric : fabrics.length === 1 ? String(fabrics[0].id) : "";
 
   function build(chosenHeight: string): Request | null {
@@ -224,6 +230,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
     } else {
       if (!isFeet(len)) next.lengthFt = kind === "PLAIN_MANDAP" ? "Feet, like 60" : "Feet, like 36";
       if (!isFeet(wid)) next.widthFt = kind === "PLAIN_MANDAP" ? "Feet, like 120" : "Feet, like 24";
+      if (fabrics.length && !fabricId) next.fabric = "Choose the fabric";
     }
     if (kind === "STAGE" && !isFeet(stageHeight)) next.heightFt = "Feet, like 3";
     setErrors(next);
@@ -238,7 +245,11 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
       units: context.units,
     };
     if (kind === "PLAIN_MANDAP") {
-      return { kind, setup, inputs: { lengthFt: Number(len), widthFt: Number(wid), grid, pillarHeightFt: pillarHeight, grouted } };
+      return {
+        kind,
+        setup,
+        inputs: { lengthFt: Number(len), widthFt: Number(wid), grid, pillarHeightFt: pillarHeight, grouted, ...(fabricId ? { fabricItemId: Number(fabricId) } : {}) },
+      };
     }
     if (kind === "TRUSS") {
       return {
@@ -291,7 +302,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
   const calculate = useMutation({
     mutationFn: async (request: Request): Promise<Result> =>
       request.kind === "PLAIN_MANDAP"
-        ? { ...request, preview: await previewPlainMandap({ ...request.setup, plainMandap: request.inputs }) }
+        ? { ...request, preview: await previewPlainMandap({ ...request.setup, plainMandap: request.inputs, line: context.line }) }
         : request.kind === "STAGE"
           ? { ...request, preview: await previewStage({ ...request.setup, stage: request.inputs }) }
           : request.kind === "PANELLING"
@@ -351,6 +362,34 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
   }
 
   const supportWord = support === "LEGS" ? "leg" : "H-frame";
+  const lineSize = context.line.area != null ? { lengthFt: context.line.lengthFt, widthFt: context.line.widthFt, area: context.line.area } : null;
+
+  const fabricField =
+    infraItems.data && !fabrics.length ? (
+      <p className="text-xs text-[var(--warning)]">
+        {kind === "PANELLING"
+          ? "No fabric under Infra items yet: the running feet of fabric are counted, but all of it shows as to outsource. Add your cloth there as Fabric."
+          : "No ceiling fabric under Infra items yet: its square feet are counted, but all of it shows as to outsource. Add the cloth there as Fabric; one kept in running feet also needs its roll width."}
+      </p>
+    ) : (
+      <Field
+        label="Fabric"
+        required
+        error={errors.fabric}
+        hint={kind === "PANELLING" ? "As long as the run, from this cloth's stock." : "For the ceilings, from this cloth's stock."}
+      >
+        {(props) => (
+          <Select {...props} value={fabricId} onChange={(e) => setChosenFabric(e.target.value)} disabled={infraItems.isPending}>
+            <option value="">{infraItems.isPending ? "Loading fabrics" : "Choose a fabric"}</option>
+            {fabrics.map((f) => (
+              <option key={f.id} value={f.id}>
+                {[f.productName, f.variantName].filter(Boolean).join(" · ")}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    );
 
   return (
     <div className="space-y-5">
@@ -401,7 +440,18 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
           <Card className="space-y-4 p-4">
             <h2 className="text-sm font-semibold">Plain mandap</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Length (ft)" required error={errors.lengthFt}>
+              <Field
+                label="Length (ft)"
+                required
+                error={errors.lengthFt}
+                hint={
+                  !lineSize
+                    ? undefined
+                    : lineSize.lengthFt != null
+                      ? `The quotation line is ${lineSizeText(lineSize)}. You can change it here.`
+                      : `The quotation line says ${lineSizeText(lineSize)}, not its sides: enter them here.`
+                }
+              >
                 {(props) => <Input {...props} inputMode="decimal" value={lengthFt} onChange={(e) => setLengthFt(e.target.value)} placeholder="60" />}
               </Field>
               <Field label="Width (ft)" required error={errors.widthFt}>
@@ -437,9 +487,13 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
                 <span className="block text-xs text-muted-foreground">Grouted pillars need cross-supports on 40% of the edge pillars, loose ones on 70%.</span>
               </span>
             </label>
-            <p className="text-xs text-muted-foreground">Ceilings are fabric and are not counted. Nuts, bolts, base plates and corner joints are not counted.</p>
+            {fabricField}
+            <p className="text-xs text-muted-foreground">
+              One ceiling for each grid; their fabric covers the length × width. Extra fabric for draping is set under Settings › Infra rules. Nuts, bolts, base plates and
+              corner joints are not counted.
+            </p>
             <div className="flex justify-end">
-              <Button type="submit" disabled={calculate.isPending}>
+              <Button type="submit" disabled={calculate.isPending || infraItems.isPending}>
                 {calculate.isPending ? <Loader2 className="animate-spin" /> : <Calculator />}
                 Calculate
               </Button>
@@ -622,24 +676,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
                 )}
               </Field>
             </div>
-            {infraItems.data && !fabrics.length ? (
-              <p className="text-xs text-[var(--warning)]">
-                No fabric under Infra items yet: the running feet of fabric are counted, but all of it shows as to outsource. Add your cloth there as Fabric.
-              </p>
-            ) : (
-              <Field label="Fabric" required error={errors.fabric} hint="As long as the run, from this cloth's stock.">
-                {(props) => (
-                  <Select {...props} value={fabricId} onChange={(e) => setChosenFabric(e.target.value)} disabled={infraItems.isPending}>
-                    <option value="">{infraItems.isPending ? "Loading fabrics" : "Choose a fabric"}</option>
-                    {fabrics.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {[f.productName, f.variantName].filter(Boolean).join(" · ")}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            )}
+            {fabricField}
             <p className="text-xs text-muted-foreground">
               Cross-supports are half the pillars, of the same height and from the same stock. How far beams overlap at a joint is set under Settings › Infra rules.
             </p>
@@ -886,6 +923,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
                             )
                             .join(" · ")}
                         </p>
+                        {ceilingText(layout) ? <p className="text-sm text-muted-foreground">{ceilingText(layout)}</p> : null}
                       </div>
                       {canSave ? <SaveButton pending={save.isPending && save.variables?.layoutKey === layout.key} disabled={stale || save.isPending} onClick={() => save.mutate({ from: result, layoutKey: layout.key })} /> : null}
                     </div>

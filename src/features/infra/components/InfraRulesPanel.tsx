@@ -20,7 +20,7 @@ import { Table, TableWrapper, TBody, TD, TH, THead, TR } from "@/components/ui/t
 type Draft = Record<string, { value: string; confirmed: boolean }>;
 
 /**
- * The infra calculator rules D1 to D14 the client still has to confirm. Each has a default; a calculator result that
+ * The infra calculator rules D1 to D15 the client still has to confirm. Each has a default; a calculator result that
  * uses an unconfirmed rule shows a "Rule not confirmed" badge naming it. Rules that describe the only behaviour this
  * version has can be confirmed but not changed. Viewing needs Settings view (or Infra view), changing needs Settings edit.
  */

@@ -20,6 +20,7 @@ import {
   TRUSS_CENTRES,
   TRUSS_PROFILES,
   TRUSS_STYLES,
+  givenByLine,
   missingSides,
   presetDraft,
   presetSettings,
@@ -58,12 +59,12 @@ function sizeText(size: ProductCalculators["size"]): string | null {
 export function ProductCalculatorsSection({
   productId,
   variants,
-  perRunningFoot,
+  rateType,
 }: {
   productId: string;
   variants: VariantOption[];
-  /** Priced per running foot: a panelling's length is then the quotation line's, not the product's. */
-  perRunningFoot: boolean;
+  /** How it is charged: a panelling's length per running foot and a mandap's size per sq ft are the quotation line's. */
+  rateType?: string;
 }) {
   const canManage = useCan("INFRA_MANAGE");
   const queryClient = useQueryClient();
@@ -134,7 +135,7 @@ export function ProductCalculatorsSection({
         <ProductCalculatorDialog
           productId={productId}
           productSize={size}
-          perRunningFoot={perRunningFoot}
+          rateType={rateType}
           preset={editing.preset}
           targets={editing.preset ? [] : free}
           onClose={() => setEditing(null)}
@@ -162,14 +163,14 @@ export function ProductCalculatorsSection({
 function ProductCalculatorDialog({
   productId,
   productSize,
-  perRunningFoot,
+  rateType,
   preset,
   targets,
   onClose,
 }: {
   productId: string;
   productSize: string | null;
-  perRunningFoot: boolean;
+  rateType?: string;
   preset?: ProductCalculator;
   /** Where a new one can go: the product itself and the variants without one. */
   targets: VariantOption[];
@@ -181,7 +182,7 @@ function ProductCalculatorDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const forVariant = target !== "";
-  const lineGivesRun = perRunningFoot && draft.calcType === "PANELLING";
+  const lineGives = givenByLine(draft.calcType, rateType);
   const set = <K extends keyof PresetDraft>(key: K, value: PresetDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   const save = useMutation({
@@ -302,7 +303,7 @@ function ProductCalculatorDialog({
         {forVariant ? (
           <div className="grid gap-4 sm:grid-cols-3">
             {PRESET_SIZE[draft.calcType].map((field) =>
-              field && !(lineGivesRun && field.key === "runFt") ? (
+              field && !lineGives.includes(field.key) ? (
                 <Field key={field.key} label={field.label} error={errors[field.key]} hint="Empty: the product's">
                   {(props) => (
                     <Input
@@ -318,10 +319,10 @@ function ProductCalculatorDialog({
           </div>
         ) : (
           <Alert
-            tone={productSize || lineGivesRun ? "info" : "warning"}
+            tone={productSize || lineGives.length ? "info" : "warning"}
             title={
-              lineGivesRun
-                ? "The running feet come from the quotation line. Pillars are as high as the product, or 12 ft when it has no height."
+              lineGives.length
+                ? `The ${draft.calcType === "PLAIN_MANDAP" ? "length and width" : "running feet"} come from the quotation line. Pillars are as high as the product, or 12 ft when it has no height.`
                 : productSize
                   ? `Size from the product: ${productSize}`
                   : "This product has no length, width or height yet: add them with Edit product, or they are asked for on the quotation."

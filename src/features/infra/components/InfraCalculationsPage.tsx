@@ -18,7 +18,7 @@ import {
   releaseCalculation,
 } from "@/features/infra/api";
 import { OUTSOURCING_STATUS_LABELS } from "@/features/infra/outsourcing";
-import { SOURCE_LABELS, STATUS_LABELS, dayLabel, lineChangeText, outsideText, platformSummary, rangeLabel } from "@/features/infra/calcs";
+import { SOURCE_LABELS, STATUS_LABELS, ceilingText, dayLabel, lineChangeText, lineSizeText, outsideText, platformSummary, rangeLabel, sameLineSize } from "@/features/infra/calcs";
 import type {
   BarricadeInputs,
   BarricadeLayout,
@@ -403,6 +403,18 @@ function CalculationDetailView({ id }: { id: number }) {
                         <TD className="text-right tabular-nums">{a.qty}</TD>
                       </TR>
                     ))}
+                    {calc.requirement
+                      .filter((r) => r.itemType === "CEILING")
+                      .map((r) => (
+                        <TR key={`count-${r.id}`}>
+                          <TD className="whitespace-normal">
+                            <div className="font-medium">{r.sizeLabel}</div>
+                            {r.structuralUse ? <div className="text-xs text-muted-foreground">{r.structuralUse}</div> : null}
+                          </TD>
+                          <TD className="text-muted-foreground">Counted only</TD>
+                          <TD className="text-right tabular-nums">{r.required}</TD>
+                        </TR>
+                      ))}
                   </TBody>
                 </Table>
               </TableWrapper>
@@ -554,9 +566,13 @@ function SizeText({
     );
   }
   const i = inputs as MandapInputs;
+  const l = layout as MandapLayout;
+  const line = i.lineArea != null ? { lengthFt: i.lineLengthFt, widthFt: i.lineWidthFt, area: i.lineArea } : null;
+  const asked = !line || (line.lengthFt == null ? i.lengthFt * i.widthFt === line.area : sameLineSize(line, { lengthFt: i.lengthFt, widthFt: i.widthFt, area: line.area }));
   return (
     <>
-      {i.lengthFt} × {i.widthFt} ft, {(layout as MandapLayout).label}, pillars {i.pillarHeightFt} ft, {i.grouted ? "grouted" : "not grouted"}
+      {i.lengthFt} × {i.widthFt} ft{line && !asked ? ` (the line had ${lineSizeText(line)})` : ""}, {l.label}, pillars {i.pillarHeightFt} ft, {i.grouted ? "grouted" : "not grouted"}
+      {ceilingText(l) ? <span className="block">{ceilingText(l)}</span> : null}
     </>
   );
 }

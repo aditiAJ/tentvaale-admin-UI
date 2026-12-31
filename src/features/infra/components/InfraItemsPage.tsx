@@ -140,7 +140,7 @@ export function InfraItemsPage() {
                   <TD data-label="Stock" className="text-right align-top">
                     <div className={cn("font-medium tabular-nums", item.stock === 0 && "text-muted-foreground")}>
                       {item.stock}
-                      {item.itemType === "FABRIC" ? " ft" : null}
+                      {item.itemType === "FABRIC" ? (item.rateType === "SQFT" ? " sq ft" : " ft") : null}
                       {item.stockFeet != null ? <span className="text-xs font-normal text-muted-foreground"> ({item.stockFeet} ft)</span> : null}
                     </div>
                     {item.warehouses.length ? (

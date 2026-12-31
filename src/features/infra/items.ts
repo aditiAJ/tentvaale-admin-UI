@@ -45,9 +45,9 @@ export function fieldsFor(type: InfraItemType, interlocking: boolean): SpecField
       return ["profile", "lengthFt"];
     case "TRUSS_ARC":
       return ["profile", "diameterFt", "arcsPerCircle"];
-    // The cloth of a panelling has no size: it is counted in running feet.
+    // Cloth is counted by length or area. Its width matters only to cover ceilings with cloth kept in running feet.
     case "FABRIC":
-      return [];
+      return ["widthFt"];
   }
 }
 
@@ -109,7 +109,9 @@ export function buildSpec(draft: SpecDraft): { body: SpecBody } | { errors: Part
     if (field === "lengthFt" && !(draft.itemType === "BARRICADE" && !draft.lengthFt.trim())) {
       feet("lengthFt", draft.itemType === "PLATFORM" ? "long side" : "length");
     }
-    if (field === "widthFt") feet("widthFt", "short side");
+    if (field === "widthFt" && !(draft.itemType === "FABRIC" && !draft.widthFt.trim())) {
+      feet("widthFt", draft.itemType === "FABRIC" ? "roll width" : "short side");
+    }
     if (field === "diameterFt") feet("diameterFt", "circle diameter");
     if (field === "interlocking") body.interlocking = draft.interlocking;
     if (field === "legsEach") whole("legsEach", "legs per platform", 1, 20);
@@ -127,6 +129,23 @@ export function buildSpec(draft: SpecDraft): { body: SpecBody } | { errors: Part
     errors.widthFt = "The short side cannot be longer than the long side";
   }
   return Object.keys(errors).length ? { errors } : { body };
+}
+
+/**
+ * The cloths a calculator can use, never the quoted product itself. A panelling is a run, of a cloth kept in running feet;
+ * a mandap's ceilings are an area, of a cloth kept in square feet or of one whose roll width is known. Mirrors
+ * InfraCalculationService.cloth.
+ */
+export function usableFabrics<
+  T extends { itemType: string; productFound: boolean; productId: number; rateType?: string | null; widthFt?: number | null },
+>(items: T[], calcType: "PANELLING" | "PLAIN_MANDAP", quotedProductId: number): T[] {
+  return items.filter(
+    (item) =>
+      item.itemType === "FABRIC" &&
+      item.productFound &&
+      item.productId !== quotedProductId &&
+      (item.rateType === "RFT" ? calcType === "PANELLING" || item.widthFt != null : calcType === "PLAIN_MANDAP" && item.rateType === "SQFT"),
+  );
 }
 
 /** A number the server sent (2.50) as the form shows it (2.5). */

@@ -188,7 +188,7 @@ export function InfraItemDialog({ existing, onClose }: { existing?: InfraItem; o
         <Field
           label="What it is"
           required
-          hint={draft.itemType === "FABRIC" ? "The cloth of a panelling. Its stock is counted in running feet, so the product must be charged per running ft." : undefined}
+          hint={draft.itemType === "FABRIC" ? "The cloth of a panelling or of a mandap's ceilings. Its product must be charged per running ft, or per sq ft for ceilings only." : undefined}
         >
           {(props) => (
             <Select {...props} value={draft.itemType} onChange={(e) => set("itemType", e.target.value as InfraItemType)}>
@@ -207,6 +207,8 @@ export function InfraItemDialog({ existing, onClose }: { existing?: InfraItem; o
             if (field === "lengthFt" && draft.itemType === "BARRICADE")
               return feetInput(field, "Length of one barricade (ft)", "Empty: the product's own length");
             if (field === "lengthFt") return feetInput(field, draft.itemType === "PLATFORM" ? "Long side (ft)" : "Length (ft)");
+            if (field === "widthFt" && draft.itemType === "FABRIC")
+              return feetInput(field, "Roll width (ft)", "Only to cover ceilings with cloth kept in running feet");
             if (field === "widthFt") return feetInput(field, "Short side (ft)");
             if (field === "profile")
               return (

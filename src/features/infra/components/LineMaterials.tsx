@@ -7,7 +7,21 @@ import { Calculator, Lock, RefreshCw, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/features/auth";
 import { allocateCalculation, calculationKeys, getCalculation, releaseCalculation, resolveCalculator } from "@/features/infra/api";
-import { CALCULATORS, STATUS_LABELS, dayLabel, lastDay, lineChangeText, matchesLine, missingSides, outsideText, startingRun } from "@/features/infra/calcs";
+import {
+  CALCULATORS,
+  STATUS_LABELS,
+  calculatorOf,
+  dayLabel,
+  lastDay,
+  lineChangeText,
+  lineSizeText,
+  matchesLine,
+  missingSides,
+  outsideText,
+  startingRun,
+  startingSize,
+  type LineSize,
+} from "@/features/infra/calcs";
 import { InfraCalculatorPanel, type CalculatorFor } from "@/features/infra/components/InfraCalculatorPanel";
 import { OUTSOURCING_STATUS_LABELS } from "@/features/infra/outsourcing";
 import type { CalculationSummary, ListedCalculator } from "@/features/infra/types";
@@ -21,11 +35,13 @@ export interface MaterialsLine {
   productId: string;
   variantId?: string;
   productName: string;
-  /** How many of the structure: the quantity of a line priced by the piece, otherwise 1. */
+  /** How many of the structure: the quantity of a line priced by the piece, the lines of one size, otherwise 1. */
   units: number;
   /** The running feet of a line priced per running foot, which a barricade or a panelling is worked out from. */
   feet?: number;
-  /** How many lines of the same product, variant and function share the calculation (their quantities add up). */
+  /** The size of a mandap charged by area, as saved on its line. The same mandap in another size has its own materials. */
+  size?: LineSize;
+  /** How many lines of the same product, variant and function (and size) share the calculation (their quantities add up). */
   shared?: number;
   rentalDays: number;
   functionName?: string;
@@ -71,10 +87,7 @@ export function LineMaterials({
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not hold the stock."),
   });
 
-  const offered = (calculators ?? []).some(
-    (c) => String(c.productId) === line.productId && (c.variantId == null || String(c.variantId) === line.variantId),
-  );
-  if (!offered) return null;
+  if (!calculatorOf(calculators, line)) return null;
 
   const saved = (calculations ?? []).find((c) => c.status !== "RELEASED" && matchesLine(c, line));
   const start = line.functionDate || eventDate;
@@ -126,7 +139,7 @@ export function LineMaterials({
       </Link>
       {(line.shared ?? 1) > 1 ? (
         <p className="text-[0.7rem] text-muted-foreground">
-          Covers {line.shared} lines of this product and function together
+          Covers {line.shared} lines of this {line.size ? "size" : "product and function"} together
           {(saved.calcType === "BARRICADE" || saved.calcType === "PANELLING") && line.feet ? `, ${line.feet} ft in all` : line.units > 1 ? `, ${line.units} in all` : ""}.
         </p>
       ) : null}
@@ -257,6 +270,7 @@ function MaterialsDialog({
       description={[
         replaces ? `Replaces materials #${replaces.id}` : null,
         line.functionName ? `For ${line.functionName}` : null,
+        line.size ? lineSizeText(line.size) : null,
         start === end ? dayLabel(start) : `${dayLabel(start)} to ${dayLabel(end)}`,
         line.units > 1 ? `${line.units} of them` : null,
       ]
@@ -293,7 +307,11 @@ function MaterialsDialog({
           <InfraCalculatorPanel
             context={{
               calcType: calculator.calcType,
-              inputs: { ...calculator.inputs, runFt: startingRun(calculator.calcType, calculator.inputs, line.feet, Boolean(replaces)) },
+              inputs: {
+                ...calculator.inputs,
+                runFt: startingRun(calculator.calcType, calculator.inputs, line.feet, Boolean(replaces)),
+                ...startingSize(calculator.inputs, calculator.calcType === "PLAIN_MANDAP" ? line.size : undefined, Boolean(replaces)),
+              },
               lineFeet: line.feet,
               eventStart: start,
               eventEnd: end,
@@ -303,6 +321,7 @@ function MaterialsDialog({
                 productId: Number(line.productId),
                 variantId: line.variantId ? Number(line.variantId) : null,
                 functionName: line.functionName || null,
+                ...line.size,
               },
               units: line.units,
               replaces: replaces?.id,

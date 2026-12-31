@@ -16,7 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCan } from "@/features/auth";
 import { calculationKeys, listCalculations, listCalculators } from "@/features/infra/api";
 import { LineMaterials } from "@/features/infra/components/LineMaterials";
-import { sharedLines } from "@/features/infra/calcs";
+import { mandapSize, sharedLines } from "@/features/infra/calcs";
 import { Badge } from "@/components/ui/badge";
 import { Fragment } from "react";
 import { SetHeadingRow } from "@/features/quotations/components/SetHeadingRow";
@@ -489,10 +489,14 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
   const materials = seesInfra
     ? (line: QuotationLineView) => {
         if (!line.productId || line.oneTime || line.miniBundle) return null;
-        // Lines of the same product, variant and function share one calculation; pieces add up.
+        // Lines of the same product, variant and function share one calculation; pieces add up. A mandap priced by area
+        // has one for each size.
+        const size = mandapSize(calculators.data, line);
         const shared = sharedLines(
-          quotation.lines.filter((other) => other.productId && !other.oneTime && !other.miniBundle),
-          { productId: line.productId, variantId: line.variantId, functionName: line.functionName },
+          quotation.lines
+            .filter((other) => other.productId && !other.oneTime && !other.miniBundle)
+            .map((other) => ({ ...other, size: size ? mandapSize(calculators.data, other) : undefined })),
+          { productId: line.productId, variantId: line.variantId, functionName: line.functionName, size },
           !line.rateType || line.rateType === "Qty",
         );
         return (
@@ -505,6 +509,7 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
               productName: line.productName,
               units: shared.units,
               feet: line.rateType === "RFt" ? shared.total : undefined,
+              size,
               shared: shared.count,
               rentalDays: shared.rentalDays,
               functionName: line.functionName ?? undefined,

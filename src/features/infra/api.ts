@@ -54,13 +54,14 @@ export const infraKeys = {
   rules: ["infra", "rules"] as const,
 };
 
-export const previewPlainMandap = (input: { plainMandap: MandapInputs } & EventSetupInput) =>
+/** The line goes with it because its own product cannot be the fabric too. */
+export const previewPlainMandap = (input: { plainMandap: MandapInputs; line: CalculationLine } & EventSetupInput) =>
   apiFetch<MandapPreview>(`${BASE}/plain-mandap/preview`, { method: "POST", body: input });
 
 export const previewStage = (input: { stage: StageInputs } & EventSetupInput) =>
   apiFetch<StagePreview>(`${BASE}/stage/preview`, { method: "POST", body: input });
 
-/** The line goes with it because its own product cannot be the fabric too. */
+/** The line goes with it, as above. */
 export const previewPanelling = (input: { panelling: PanellingInputs; line: CalculationLine } & EventSetupInput) =>
   apiFetch<PanellingPreview>(`${BASE}/panelling/preview`, { method: "POST", body: input });
 

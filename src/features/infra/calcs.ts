@@ -97,11 +97,11 @@ export function mandapGeometry(
   return { pillars, beams, frame: { x: x0, y: y0, width: gridW, height: gridH } };
 }
 
-/** Totals of a stock result's pieces: fabric is in feet, and adding feet to pieces would mean nothing. */
+/** Totals of a stock result's pieces: fabric is a length or an area, not pieces, and ceilings are counted but not checked. */
 export function stockTotals(
   lines: { itemType?: string; required: number; fromSelectedWarehouse: number; fromOtherWarehouses: number; toOutsource: number }[],
 ) {
-  return lines.filter((l) => l.itemType !== "FABRIC").reduce(
+  return lines.filter((l) => l.itemType !== "FABRIC" && l.itemType !== "CEILING").reduce(
     (t, l) => ({
       required: t.required + l.required,
       selected: t.selected + l.fromSelectedWarehouse,
@@ -289,6 +289,16 @@ export const PRESET_SIZE: Record<CalcKey, ({ key: string; label: string; whole?:
   BARRICADE: [{ key: "lengthFt", label: "Length of one (ft)" }, null, null],
 };
 
+/**
+ * The size fields the quotation line gives, by how the product is charged: the product's own are then neither used nor
+ * missing. Mirrors InfraPresetService.fill.
+ */
+export function givenByLine(calcType: string, rateType: string | null | undefined): string[] {
+  if (calcType === "PANELLING" && rateType === "RFt") return ["runFt"];
+  if (calcType === "PLAIN_MANDAP" && rateType === "SqFt") return ["lengthFt", "widthFt"];
+  return [];
+}
+
 /** What the settings form holds; only the calculator's own fields are sent. */
 export interface PresetDraft {
   calcType: CalcKey;
@@ -396,7 +406,12 @@ export function presetSummary(calcType: CalcKey, inputs: Record<string, unknown>
   const parts: string[] = [];
   switch (calcType) {
     case "PLAIN_MANDAP":
-      parts.push(`${side("lengthFt")} × ${side("widthFt")} ft`, `${String(inputs.grid ?? "?").replace("x", " × ")} ft grid`, `${side("pillarHeightFt")} ft pillars`);
+      parts.push(
+        ["lengthFt", "widthFt"].some((key) => num(inputs[key]) || missing.includes(key))
+          ? `${side("lengthFt")} × ${side("widthFt")} ft`
+          : "size from the quotation line",
+      );
+      parts.push(`${String(inputs.grid ?? "?").replace("x", " × ")} ft grid`, `${side("pillarHeightFt")} ft pillars`);
       if (inputs.grouted === false) parts.push("not grouted");
       break;
     case "STAGE":
@@ -444,22 +459,108 @@ export function startingRun(calcType: string, inputs: Record<string, unknown>, l
   return recalculating && Number(inputs.lineFt) === lineFeet ? inputs.runFt : lineFeet;
 }
 
-/** "3", "90 ft of fabric" or "3 pieces and 90 ft of fabric": what a calculation has to source outside; "" for nothing. */
-export function outsideText({ toOutsource: pieces, fabricToOutsource: feet }: { toOutsource: number; fabricToOutsource?: number }): string {
-  if (!feet) return pieces ? String(pieces) : "";
-  return `${pieces ? `${pieces} piece${pieces === 1 ? "" : "s"} and ` : ""}${feet} ft of fabric`;
+/** "3", "90 ft of fabric" or "3 pieces and 90 sq ft of fabric": what a calculation has to source outside; "" for nothing. */
+export function outsideText({
+  toOutsource: pieces,
+  fabricToOutsource: fabric,
+  fabricUnit,
+}: {
+  toOutsource: number;
+  fabricToOutsource?: number;
+  fabricUnit?: string | null;
+}): string {
+  if (!fabric) return pieces ? String(pieces) : "";
+  return `${pieces ? `${pieces} piece${pieces === 1 ? "" : "s"} and ` : ""}${fabric} ${fabricUnit ?? "ft"} of fabric`;
+}
+
+/** The size of a quotation line charged by area: its square feet, and its two sides when they were typed. */
+export interface LineSize {
+  lengthFt?: number | null;
+  widthFt?: number | null;
+  area: number;
+}
+
+const count = (value: number) => Number(value).toLocaleString("en-IN");
+
+/** "60 × 120 ft", or "7,200 sq ft" when only the area was typed. */
+export const lineSizeText = (size: LineSize) =>
+  size.lengthFt != null && size.widthFt != null ? `${Number(size.lengthFt)} × ${Number(size.widthFt)} ft` : `${count(size.area)} sq ft`;
+
+/** The same two sides whichever way round, or the same area when neither says its sides. Mirrors the backend's LineSize. */
+export function sameLineSize(a: LineSize | null | undefined, b: LineSize | null | undefined): boolean {
+  if (!a || !b || (a.lengthFt == null) !== (b.lengthFt == null)) return false;
+  const sides = (size: LineSize) => [Number(size.lengthFt), Number(size.widthFt)].sort((x, y) => x - y).join("x");
+  return a.lengthFt == null ? Number(a.area) === Number(b.area) : sides(a) === sides(b);
+}
+
+/** The calculator a line is worked out with: its variant's own, or else its product's. */
+export function calculatorOf<T extends string>(
+  calculators: { productId: number; variantId?: number | null; calcType: T }[] | undefined,
+  line: { productId?: string | number | null; variantId?: string | number | null },
+): T | undefined {
+  const own = (calculators ?? []).filter((c) => String(c.productId) === String(line.productId));
+  return (own.find((c) => c.variantId != null && String(c.variantId) === String(line.variantId ?? "")) ?? own.find((c) => c.variantId == null))?.calcType;
+}
+
+/**
+ * The size a line's mandap is worked out from; undefined for a line that is not charged by area, or has another
+ * calculator. The same mandap in two sizes for one function is two structures, with materials of their own.
+ */
+export function mandapSize(
+  calculators: Parameters<typeof calculatorOf>[0],
+  line: { productId?: string | number | null; variantId?: string | number | null; rateType?: string | null; quantity?: string | number; lengthFt?: number | null; widthFt?: number | null },
+): LineSize | undefined {
+  if (line.rateType !== "SqFt" || calculatorOf(calculators, line) !== "PLAIN_MANDAP") return undefined;
+  const area = Number(line.quantity) || 0;
+  return line.lengthFt != null && line.widthFt != null ? { lengthFt: Number(line.lengthFt), widthFt: Number(line.widthFt), area } : { area };
+}
+
+/**
+ * The length and width a mandap's calculator starts from: the quotation line's, which staff may change. Recalculating
+ * keeps theirs until the line itself asks for another size. A line that says only its area leaves the sides to be typed;
+ * one that is not charged by area keeps the product's size.
+ */
+export function startingSize(inputs: Record<string, unknown>, size: LineSize | undefined, recalculating: boolean): { lengthFt: unknown; widthFt: unknown } {
+  const own = { lengthFt: inputs.lengthFt, widthFt: inputs.widthFt };
+  if (!size) return own;
+  const savedFor = { lengthFt: inputs.lineLengthFt, widthFt: inputs.lineWidthFt, area: inputs.lineArea } as LineSize;
+  const asItWas = recalculating && inputs.lineArea != null && sameLineSize(savedFor, size);
+  const fits = size.lengthFt == null && Number(inputs.lengthFt) * Number(inputs.widthFt) === size.area;
+  return asItWas || fits ? own : { lengthFt: size.lengthFt ?? "", widthFt: size.widthFt ?? "" };
+}
+
+/**
+ * A mandap's ceilings and how their cloth was worked out: "20 ceilings · 6,000 sq ft flat + 10% = 6,600 sq ft ÷ 5 ft roll
+ * = 1,320 ft of fabric". Null for one saved before ceilings were counted.
+ */
+export function ceilingText({
+  ceilings,
+  fabric,
+}: {
+  ceilings?: number;
+  fabric?: { areaSqFt: number; allowancePercent: number; neededSqFt: number; rollWidthFt?: number | null; quantity: number } | null;
+}): string | null {
+  if (!ceilings || !fabric) return null;
+  const allowance = Number(fabric.allowancePercent);
+  const covered = allowance
+    ? `${count(fabric.areaSqFt)} sq ft flat + ${allowance}% = ${count(fabric.rollWidthFt ? fabric.neededSqFt : fabric.quantity)} sq ft`
+    : `${count(fabric.areaSqFt)} sq ft`;
+  const cloth = fabric.rollWidthFt ? `${covered} ÷ ${Number(fabric.rollWidthFt)} ft roll = ${count(fabric.quantity)} ft` : covered;
+  return `${ceilings} ceiling${ceilings === 1 ? "" : "s"} · ${cloth} of fabric`;
 }
 
 /**
  * Whether a saved calculation is the one for a quotation line: same product, same function, and the same variant when
- * both name one (a product without variants is quoted as its default variant).
+ * both name one (a product without variants is quoted as its default variant). A mandap charged by area must also go with
+ * this line's size.
  */
 export function matchesLine(
-  calc: { lineProductId?: number | null; lineVariantId?: number | null; lineFunction?: string | null },
-  line: { productId: string | number; variantId?: string | number | null; functionName?: string | null },
+  calc: { calcType?: string; lineProductId?: number | null; lineVariantId?: number | null; lineFunction?: string | null; lineSize?: LineSize | null },
+  line: { productId: string | number; variantId?: string | number | null; functionName?: string | null; size?: LineSize },
 ): boolean {
   if (calc.lineProductId == null || String(calc.lineProductId) !== String(line.productId)) return false;
   if (line.variantId && calc.lineVariantId != null && String(calc.lineVariantId) !== String(line.variantId)) return false;
+  if (line.size && calc.calcType === "PLAIN_MANDAP" && !sameLineSize(calc.lineSize, line.size)) return false;
   return (calc.lineFunction ?? "") === (line.functionName?.trim() ?? "");
 }
 
@@ -478,6 +579,7 @@ export function lineChangeText(change: {
   units?: number | null;
   undated?: boolean;
   feet?: number | null;
+  size?: LineSize | null;
 }): string {
   if (change.gone) return "its quotation line is no longer on the quotation";
   const parts: string[] = [];
@@ -485,17 +587,18 @@ export function lineChangeText(change: {
   if (change.start) parts.push(`the line's days are now ${rangeLabel(change.start, change.end ?? change.start)}`);
   if (change.units != null) parts.push(`${parts.length ? "it" : "the line"} is for ${change.units} now`);
   if (change.feet != null) parts.push(`${parts.length ? "it" : "the line"} is for ${change.feet} ft now`);
+  if (change.size) parts.push(`${parts.length ? "it" : "the line"} is ${lineSizeText(change.size)} now`);
   return parts.join(", and ");
 }
 
 /**
- * The lines that share one calculation (the same product, variant and function): how many there are, how many structures
- * they add up to (for lines priced by the piece; one otherwise), their quantities added up (the running feet of a
- * barricade) and the longest hire. Mirrors the backend's lineChange.
+ * The lines that share one calculation (the same product, variant and function, and size for a mandap charged by area):
+ * how many there are, how many structures they add up to (for lines priced by the piece or of one size; one otherwise),
+ * their quantities added up (the running feet of a barricade) and the longest hire. Mirrors the backend's lineChange.
  */
 export function sharedLines(
-  lines: { productId?: string | number | null; variantId?: string | number | null; functionName?: string | null; quantity: string | number; rentalDays: string | number }[],
-  of: { productId: string | number; variantId?: string | number | null; functionName?: string | null },
+  lines: { productId?: string | number | null; variantId?: string | number | null; functionName?: string | null; quantity: string | number; rentalDays: string | number; size?: LineSize }[],
+  of: { productId: string | number; variantId?: string | number | null; functionName?: string | null; size?: LineSize },
   byPiece: boolean,
 ): { count: number; units: number; total: number; rentalDays: number } {
   const same = lines.filter(
@@ -503,13 +606,14 @@ export function sharedLines(
       l.productId != null &&
       String(l.productId) === String(of.productId) &&
       String(l.variantId ?? "") === String(of.variantId ?? "") &&
-      (l.functionName?.trim() ?? "") === (of.functionName?.trim() ?? ""),
+      (l.functionName?.trim() ?? "") === (of.functionName?.trim() ?? "") &&
+      (!of.size || sameLineSize(l.size, of.size)),
   );
   const whole = (n: string | number) => Math.max(0, Math.floor(Number(n) || 0));
   const total = same.reduce((sum, l) => sum + whole(l.quantity), 0);
   return {
     count: same.length,
-    units: byPiece ? Math.max(1, total) : 1,
+    units: of.size ? Math.max(1, same.length) : byPiece ? Math.max(1, total) : 1,
     total,
     rentalDays: Math.max(1, ...same.map((l) => whole(l.rentalDays))),
   };

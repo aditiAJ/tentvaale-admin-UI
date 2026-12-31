@@ -1,7 +1,7 @@
 // Run with `npm test`. Node's own test runner reads the TypeScript module directly.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CALCULATORS, lastDay, lineChangeText, matchesLine, sharedLines, missingSides, outsideText, startingRun, presetDraft, presetSettings, presetSummary, dayLabel, isFeet, mandapGeometry, panellingGeometry, parsePositions, platformSummary, rangeLabel, stageGeometry, stockTotals, suggestionsIn, trussGeometry } from "./calcs.ts";
+import { CALCULATORS, calculatorOf, ceilingText, givenByLine, lineSizeText, mandapSize, sameLineSize, startingSize, lastDay, lineChangeText, matchesLine, sharedLines, missingSides, outsideText, startingRun, presetDraft, presetSettings, presetSummary, dayLabel, isFeet, mandapGeometry, panellingGeometry, parsePositions, platformSummary, rangeLabel, stageGeometry, stockTotals, suggestionsIn, trussGeometry } from "./calcs.ts";
 
 test("suggestions are read from a refusal's body, and nothing else is taken for one", () => {
   const body = { detail: "does not fit", suggestions: [{ lengthFt: 45, widthFt: 100, label: "45 × 100 ft" }, { bad: 1 }] };
@@ -161,6 +161,64 @@ test("a panelling starts from the line's feet, and staff's own length stays unti
   assert.equal(startingRun("PANELLING", { runFt: 95 }, 90, true), 90, "saved before the line's feet were kept");
   assert.equal(startingRun("PANELLING", { runFt: 30 }, undefined, false), 30, "priced by the piece: the product's length");
   assert.equal(startingRun("BARRICADE", { runFt: 100 }, 120, true), 120);
+});
+
+test("a mandap charged by area: its size comes from the line, and each size is a structure of its own", () => {
+  const calculators = [{ productId: 63, variantId: null, calcType: "PLAIN_MANDAP" }, { productId: 63, variantId: 7, calcType: "STAGE" }];
+  assert.equal(calculatorOf(calculators, { productId: "63", variantId: "9" }), "PLAIN_MANDAP");
+  assert.equal(calculatorOf(calculators, { productId: "63", variantId: "7" }), "STAGE", "the variant's own first");
+  assert.equal(calculatorOf(calculators, { productId: "64" }), undefined);
+
+  const line = (lengthFt, widthFt, over) => ({ productId: "63", variantId: "", functionName: "Wedding", rateType: "SqFt", quantity: lengthFt * widthFt, lengthFt, widthFt, rentalDays: 1, ...over });
+  const big = mandapSize(calculators, line(60, 120));
+  assert.deepEqual(big, { lengthFt: 60, widthFt: 120, area: 7200 });
+  assert.deepEqual(mandapSize(calculators, { ...line(60, 120), lengthFt: null, widthFt: null }), { area: 7200 });
+  assert.equal(mandapSize(calculators, line(60, 120, { rateType: "Qty" })), undefined);
+  assert.equal(mandapSize(calculators, line(60, 120, { variantId: "7" })), undefined);
+  assert.ok(sameLineSize(big, { lengthFt: 120, widthFt: 60, area: 7200 }), "either way round");
+  assert.ok(!sameLineSize(big, { lengthFt: 90, widthFt: 80, area: 7200 }));
+  assert.ok(!sameLineSize(big, { area: 7200 }));
+
+  const lines = [line(60, 120), line(30, 60), line(120, 60, { rentalDays: 3 })].map((l) => ({ ...l, size: mandapSize(calculators, l) }));
+  const shared = sharedLines(lines, { productId: "63", functionName: "Wedding", size: big }, false);
+  assert.deepEqual([shared.count, shared.units, shared.rentalDays], [2, 2, 3], "two of the big one, whatever the small one is");
+
+  const calc = { calcType: "PLAIN_MANDAP", lineProductId: 63, lineFunction: "Wedding", lineSize: big };
+  assert.ok(matchesLine(calc, { productId: "63", functionName: "Wedding", size: big }));
+  assert.ok(!matchesLine(calc, { productId: "63", functionName: "Wedding", size: { lengthFt: 30, widthFt: 60, area: 1800 } }));
+  assert.ok(matchesLine({ ...calc, lineSize: null }, { productId: "63", functionName: "Wedding" }), "priced by the piece");
+  assert.equal(lineChangeText({ gone: false, size: { lengthFt: 60, widthFt: 150, area: 9000 } }), "the line is 60 × 150 ft now");
+  assert.equal(lineChangeText({ gone: false, units: 2, size: { area: 9000 } }), "the line is for 2 now, and it is 9,000 sq ft now");
+  assert.equal(lineSizeText({ area: 7200 }), "7,200 sq ft");
+});
+
+test("a mandap starts from the line's sides, and staff's own stay until the line asks for another size", () => {
+  const size = { lengthFt: 60, widthFt: 120, area: 7200 };
+  assert.deepEqual(startingSize({ grid: "15x20" }, size, false), { lengthFt: 60, widthFt: 120 });
+  assert.deepEqual(startingSize({ lengthFt: 30, widthFt: 40 }, undefined, false), { lengthFt: 30, widthFt: 40 }, "priced by the piece: the product's");
+  const saved = { lengthFt: 75, widthFt: 120, lineLengthFt: 60, lineWidthFt: 120, lineArea: 7200 };
+  assert.deepEqual(startingSize(saved, size, true), { lengthFt: 75, widthFt: 120 }, "the line is as it was");
+  assert.deepEqual(startingSize(saved, { lengthFt: 60, widthFt: 150, area: 9000 }, true), { lengthFt: 60, widthFt: 150 }, "the line changed");
+  assert.deepEqual(startingSize({}, { area: 7200 }, false), { lengthFt: "", widthFt: "" }, "only the area: the sides are typed");
+  assert.deepEqual(startingSize({ lengthFt: 60, widthFt: 120 }, { area: 7200 }, true), { lengthFt: 60, widthFt: 120 }, "typed before for this area");
+
+  assert.deepEqual(givenByLine("PLAIN_MANDAP", "SqFt"), ["lengthFt", "widthFt"]);
+  assert.deepEqual(givenByLine("PLAIN_MANDAP", "Qty"), []);
+  assert.deepEqual(givenByLine("PANELLING", "RFt"), ["runFt"]);
+  assert.equal(presetSummary("PLAIN_MANDAP", { pillarHeightFt: 12, grid: "15x20", grouted: true }), "size from the quotation line, 15 × 20 ft grid, 12 ft pillars");
+  assert.match(presetSummary("PLAIN_MANDAP", { grid: "15x20" }, ["lengthFt", "widthFt", "pillarHeightFt"]), /^\? × \? ft, 15 × 20 ft grid/);
+});
+
+test("ceilings are counted beside the pieces, and their cloth shows how it was worked out", () => {
+  const fabric = { areaSqFt: 6000, allowancePercent: 0, neededSqFt: 6000, quantity: 6000 };
+  assert.equal(ceilingText({ ceilings: 20, fabric }), "20 ceilings · 6,000 sq ft of fabric");
+  assert.equal(ceilingText({ ceilings: 20, fabric: { ...fabric, allowancePercent: 10, neededSqFt: 6600, quantity: 6600 } }), "20 ceilings · 6,000 sq ft flat + 10% = 6,600 sq ft of fabric");
+  assert.equal(ceilingText({ ceilings: 20, fabric: { ...fabric, allowancePercent: 10, neededSqFt: 6600, rollWidthFt: 5, quantity: 1320 } }),
+    "20 ceilings · 6,000 sq ft flat + 10% = 6,600 sq ft ÷ 5 ft roll = 1,320 ft of fabric");
+  assert.equal(ceilingText({}), null, "saved before ceilings were counted");
+  const line = (itemType, required, toOutsource) => ({ itemType, required, fromSelectedWarehouse: 0, fromOtherWarehouses: 0, toOutsource });
+  assert.deepEqual(stockTotals([line("PILLAR", 30, 30), line("CEILING", 20, 0), line("FABRIC", 6000, 6000)]), { required: 30, selected: 0, others: 0, outside: 30 });
+  assert.equal(outsideText({ toOutsource: 30, fabricToOutsource: 6000, fabricUnit: "sq ft" }), "30 pieces and 6000 sq ft of fabric");
 });
 
 test("fabric is in feet: it is shown beside the pieces, never added to them", () => {
