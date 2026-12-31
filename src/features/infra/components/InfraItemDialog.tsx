@@ -185,7 +185,11 @@ export function InfraItemDialog({ existing, onClose }: { existing?: InfraItem; o
           </Field>
         ) : null}
 
-        <Field label="What it is" required>
+        <Field
+          label="What it is"
+          required
+          hint={draft.itemType === "FABRIC" ? "The cloth of a panelling. Its stock is counted in running feet, so the product must be charged per running ft." : undefined}
+        >
           {(props) => (
             <Select {...props} value={draft.itemType} onChange={(e) => set("itemType", e.target.value as InfraItemType)}>
               {ITEM_TYPES.map((t) => (

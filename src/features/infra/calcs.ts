@@ -97,9 +97,11 @@ export function mandapGeometry(
   return { pillars, beams, frame: { x: x0, y: y0, width: gridW, height: gridH } };
 }
 
-/** Totals of a stock result's lines. */
-export function stockTotals(lines: { required: number; fromSelectedWarehouse: number; fromOtherWarehouses: number; toOutsource: number }[]) {
-  return lines.reduce(
+/** Totals of a stock result's pieces: fabric is in feet, and adding feet to pieces would mean nothing. */
+export function stockTotals(
+  lines: { itemType?: string; required: number; fromSelectedWarehouse: number; fromOtherWarehouses: number; toOutsource: number }[],
+) {
+  return lines.filter((l) => l.itemType !== "FABRIC").reduce(
     (t, l) => ({
       required: t.required + l.required,
       selected: t.selected + l.fromSelectedWarehouse,
@@ -312,7 +314,9 @@ export interface PresetDraft {
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
 /** A draft from saved settings, or the usual choices for a new one. */
-export function presetDraft(calcType: CalcKey, settings: Record<string, unknown> = {}): PresetDraft {
+export function presetDraft(calcType: CalcKey, saved?: Record<string, unknown>): PresetDraft {
+  // A new panelling calculator starts with a pillar every 15 ft; one saved without a spacing asks on the quotation.
+  const settings: Record<string, unknown> = saved ?? { spacingFt: 15 };
   const size: Record<string, string> = {};
   for (const field of PRESET_SIZE[calcType]) if (field) size[field.key] = text(settings[field.key]);
   return {
@@ -387,7 +391,7 @@ export function presetSettings(
 const num = (value: unknown) => (typeof value === "number" || (typeof value === "string" && value !== "") ? String(value) : null);
 
 /** One line for a product's calculator as it will be used: "60 × 120 ft, 15 × 20 ft grid, 12 ft pillars". */
-export function presetSummary(calcType: CalcKey, inputs: Record<string, unknown>): string {
+export function presetSummary(calcType: CalcKey, inputs: Record<string, unknown>, missing: string[] = []): string {
   const side = (key: string) => num(inputs[key]) ?? "?";
   const parts: string[] = [];
   switch (calcType) {
@@ -401,7 +405,8 @@ export function presetSummary(calcType: CalcKey, inputs: Record<string, unknown>
       parts.push(inputs.support === "H_FRAMES" ? "on H-frames" : "on legs");
       break;
     case "PANELLING":
-      parts.push(`${side("runFt")} ft run`, `${side("pillarHeightFt")} ft pillars`);
+      parts.push(num(inputs.runFt) || missing.includes("runFt") ? `${side("runFt")} ft run` : "running feet from the quotation line");
+      parts.push(`${side("pillarHeightFt")} ft pillars`);
       parts.push(BEAM_CHOICES.find((b) => b.value === inputs.beams)?.label.replace(" only", "") + " beams");
       if (num(inputs.spacingFt)) parts.push(`pillars every ${num(inputs.spacingFt)} ft`);
       if (num(inputs.pillarCount)) parts.push(`${num(inputs.pillarCount)} pillars`);
@@ -427,6 +432,23 @@ export function missingSides(calcType: CalcKey, missing: string[]): string {
 }
 
 // ---- the quotation line's materials (ADR-024) ---------------------------------------------------------------------
+
+/**
+ * The running feet a line's calculator starts from. A barricade is always the line's own feet. A panelling starts from
+ * them too, and staff may change them: recalculating keeps their length until the line itself asks for other feet. A line
+ * that is not priced per running foot keeps the product's length.
+ */
+export function startingRun(calcType: string, inputs: Record<string, unknown>, lineFeet: number | undefined, recalculating: boolean): unknown {
+  if (calcType === "BARRICADE") return lineFeet;
+  if (calcType !== "PANELLING" || !lineFeet) return inputs.runFt;
+  return recalculating && Number(inputs.lineFt) === lineFeet ? inputs.runFt : lineFeet;
+}
+
+/** "3", "90 ft of fabric" or "3 pieces and 90 ft of fabric": what a calculation has to source outside; "" for nothing. */
+export function outsideText({ toOutsource: pieces, fabricToOutsource: feet }: { toOutsource: number; fabricToOutsource?: number }): string {
+  if (!feet) return pieces ? String(pieces) : "";
+  return `${pieces ? `${pieces} piece${pieces === 1 ? "" : "s"} and ` : ""}${feet} ft of fabric`;
+}
 
 /**
  * Whether a saved calculation is the one for a quotation line: same product, same function, and the same variant when

@@ -33,6 +33,10 @@ test("a barricade without a length is as long as its product, which the server r
   assert.ok(buildSpec(draft({ itemType: "BARRICADE", lengthFt: "0" })).errors.lengthFt);
 });
 
+test("fabric has no size to give", () => {
+  assert.deepEqual(buildSpec(draft({ itemType: "FABRIC", heightFt: "12" })), { body: { itemType: "FABRIC" } });
+});
+
 test("missing or wrong sizes are named by field", () => {
   assert.deepEqual(Object.keys(buildSpec(draft({ itemType: "BEAM" })).errors), ["lengthFt"]);
   assert.ok(buildSpec(draft({ itemType: "BEAM", lengthFt: "0" })).errors.lengthFt);

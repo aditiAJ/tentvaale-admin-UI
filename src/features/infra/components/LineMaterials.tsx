@@ -7,7 +7,7 @@ import { Calculator, Lock, RefreshCw, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/features/auth";
 import { allocateCalculation, calculationKeys, getCalculation, releaseCalculation, resolveCalculator } from "@/features/infra/api";
-import { CALCULATORS, STATUS_LABELS, dayLabel, lastDay, lineChangeText, matchesLine, missingSides } from "@/features/infra/calcs";
+import { CALCULATORS, STATUS_LABELS, dayLabel, lastDay, lineChangeText, matchesLine, missingSides, outsideText, startingRun } from "@/features/infra/calcs";
 import { InfraCalculatorPanel, type CalculatorFor } from "@/features/infra/components/InfraCalculatorPanel";
 import { OUTSOURCING_STATUS_LABELS } from "@/features/infra/outsourcing";
 import type { CalculationSummary, ListedCalculator } from "@/features/infra/types";
@@ -23,7 +23,7 @@ export interface MaterialsLine {
   productName: string;
   /** How many of the structure: the quantity of a line priced by the piece, otherwise 1. */
   units: number;
-  /** The running feet of a line priced per running foot, which a barricade is worked out from. */
+  /** The running feet of a line priced per running foot, which a barricade or a panelling is worked out from. */
   feet?: number;
   /** How many lines of the same product, variant and function share the calculation (their quantities add up). */
   shared?: number;
@@ -122,12 +122,12 @@ export function LineMaterials({
       >
         <Calculator className="size-3.5" aria-hidden="true" />
         Materials #{saved.id} · {saved.status === "ALLOCATED" ? "Held" : (STATUS_LABELS[saved.status] ?? saved.status)}
-        {saved.toOutsource ? ` · ${saved.toOutsource} to source` : ""}
+        {outsideText(saved) ? ` · ${outsideText(saved)} to source` : ""}
       </Link>
       {(line.shared ?? 1) > 1 ? (
         <p className="text-[0.7rem] text-muted-foreground">
           Covers {line.shared} lines of this product and function together
-          {saved.calcType === "BARRICADE" && line.feet ? `, ${line.feet} ft in all` : line.units > 1 ? `, ${line.units} in all` : ""}.
+          {(saved.calcType === "BARRICADE" || saved.calcType === "PANELLING") && line.feet ? `, ${line.feet} ft in all` : line.units > 1 ? `, ${line.units} in all` : ""}.
         </p>
       ) : null}
       {saved.lineChange ? (
@@ -293,8 +293,8 @@ function MaterialsDialog({
           <InfraCalculatorPanel
             context={{
               calcType: calculator.calcType,
-              // A barricade's feet are the line's as it is now, also when recalculating.
-              inputs: calculator.calcType === "BARRICADE" ? { ...calculator.inputs, runFt: line.feet } : calculator.inputs,
+              inputs: { ...calculator.inputs, runFt: startingRun(calculator.calcType, calculator.inputs, line.feet, Boolean(replaces)) },
+              lineFeet: line.feet,
               eventStart: start,
               eventEnd: end,
               quotationId: link.quotationId,

@@ -60,7 +60,8 @@ export const previewPlainMandap = (input: { plainMandap: MandapInputs } & EventS
 export const previewStage = (input: { stage: StageInputs } & EventSetupInput) =>
   apiFetch<StagePreview>(`${BASE}/stage/preview`, { method: "POST", body: input });
 
-export const previewPanelling = (input: { panelling: PanellingInputs } & EventSetupInput) =>
+/** The line goes with it because its own product cannot be the fabric too. */
+export const previewPanelling = (input: { panelling: PanellingInputs; line: CalculationLine } & EventSetupInput) =>
   apiFetch<PanellingPreview>(`${BASE}/panelling/preview`, { method: "POST", body: input });
 
 export const previewTruss = (input: { truss: TrussInputs } & EventSetupInput) =>

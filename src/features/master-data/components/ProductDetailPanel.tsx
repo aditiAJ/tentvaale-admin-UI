@@ -351,7 +351,11 @@ export function ProductDetailPanel({
 
           {seesInfra ? (
             <Section title="Infra calculator" note="Works out the materials from a quotation line">
-              <ProductCalculatorsSection productId={product.id} variants={list.map((v) => ({ id: v.id, name: v.name }))} />
+              <ProductCalculatorsSection
+                productId={product.id}
+                variants={list.map((v) => ({ id: v.id, name: v.name }))}
+                perRunningFoot={product.rateType === "RFt"}
+              />
             </Section>
           ) : null}
 

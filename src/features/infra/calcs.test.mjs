@@ -1,7 +1,7 @@
 // Run with `npm test`. Node's own test runner reads the TypeScript module directly.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CALCULATORS, lastDay, lineChangeText, matchesLine, sharedLines, missingSides, presetDraft, presetSettings, presetSummary, dayLabel, isFeet, mandapGeometry, panellingGeometry, parsePositions, platformSummary, rangeLabel, stageGeometry, stockTotals, suggestionsIn, trussGeometry } from "./calcs.ts";
+import { CALCULATORS, lastDay, lineChangeText, matchesLine, sharedLines, missingSides, outsideText, startingRun, presetDraft, presetSettings, presetSummary, dayLabel, isFeet, mandapGeometry, panellingGeometry, parsePositions, platformSummary, rangeLabel, stageGeometry, stockTotals, suggestionsIn, trussGeometry } from "./calcs.ts";
 
 test("suggestions are read from a refusal's body, and nothing else is taken for one", () => {
   const body = { detail: "does not fit", suggestions: [{ lengthFt: 45, widthFt: 100, label: "45 × 100 ft" }, { bad: 1 }] };
@@ -112,6 +112,12 @@ test("a product's calculator settings: own fields only, a size only for a varian
   assert.equal(missingSides("STAGE", ["lengthFt", "widthFt"]), "length and width");
   assert.equal(missingSides("PANELLING", ["pillarHeightFt"]), "height");
 
+  assert.deepEqual(presetSettings(presetDraft("PANELLING"), false), { settings: { beams: "BOTH", spacingFt: 15 } }, "a new one starts at 15 ft");
+  assert.deepEqual(presetSettings(presetDraft("PANELLING", { beams: "20" }), false), { settings: { beams: "20" } }, "a saved one keeps what it has");
+  assert.equal(presetSummary("PANELLING", { pillarHeightFt: 12, beams: "20", spacingFt: 15 }),
+    "running feet from the quotation line, 12 ft pillars, 20 ft beams, pillars every 15 ft");
+  assert.match(presetSummary("PANELLING", { pillarHeightFt: 12, beams: "20" }, ["runFt"]), /^\? ft run, 12 ft pillars/);
+
   assert.deepEqual(presetSettings(presetDraft("BARRICADE"), false), { settings: {} }, "a barricade has only its length, the product's own");
   assert.deepEqual(presetSettings({ ...presetDraft("BARRICADE"), size: { lengthFt: "8" } }, true), { settings: { lengthFt: 8 } });
   assert.equal(presetSummary("BARRICADE", { lengthFt: 10 }), "10 ft each, running feet from the quotation line");
@@ -146,4 +152,23 @@ test("lines of the same product, variant and function share one calculation: qua
   const of = { productId: "63", variantId: "", functionName: "Wedding" };
   assert.deepEqual(sharedLines(lines, of, true), { count: 2, units: 5, total: 5, rentalDays: 2 });
   assert.deepEqual(sharedLines(lines, of, false), { count: 2, units: 1, total: 5, rentalDays: 2 }, "running feet add up too");
+});
+
+test("a panelling starts from the line's feet, and staff's own length stays until the line asks for other feet", () => {
+  assert.equal(startingRun("PANELLING", { spacingFt: 15 }, 90, false), 90);
+  assert.equal(startingRun("PANELLING", { runFt: 95, lineFt: 90 }, 90, true), 95, "the line is as it was: keep the staff's length");
+  assert.equal(startingRun("PANELLING", { runFt: 95, lineFt: 90 }, 120, true), 120, "the line changed");
+  assert.equal(startingRun("PANELLING", { runFt: 95 }, 90, true), 90, "saved before the line's feet were kept");
+  assert.equal(startingRun("PANELLING", { runFt: 30 }, undefined, false), 30, "priced by the piece: the product's length");
+  assert.equal(startingRun("BARRICADE", { runFt: 100 }, 120, true), 120);
+});
+
+test("fabric is in feet: it is shown beside the pieces, never added to them", () => {
+  const line = (itemType, required, toOutsource) => ({ itemType, required, fromSelectedWarehouse: required - toOutsource, fromOtherWarehouses: 0, toOutsource });
+  assert.deepEqual(stockTotals([line("PILLAR", 7, 0), line("BEAM", 5, 2), line("FABRIC", 90, 30)]), { required: 12, selected: 10, others: 0, outside: 2 });
+  assert.equal(outsideText({ toOutsource: 2, fabricToOutsource: 30 }), "2 pieces and 30 ft of fabric");
+  assert.equal(outsideText({ toOutsource: 1, fabricToOutsource: 30 }), "1 piece and 30 ft of fabric");
+  assert.equal(outsideText({ toOutsource: 3 }), "3");
+  assert.equal(outsideText({ toOutsource: 0, fabricToOutsource: 30 }), "30 ft of fabric");
+  assert.equal(outsideText({ toOutsource: 0, fabricToOutsource: 0 }), "");
 });

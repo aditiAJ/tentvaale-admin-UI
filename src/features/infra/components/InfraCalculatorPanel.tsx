@@ -6,7 +6,7 @@ import { Calculator, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/features/auth";
 import { listWarehouses, masterDataKeys } from "@/features/master-data/api";
-import { calculationKeys, previewBarricade, previewPanelling, previewPlainMandap, previewStage, previewTruss, recalculateCalculation, saveCalculation } from "@/features/infra/api";
+import { calculationKeys, infraKeys, listInfraItems, previewBarricade, previewPanelling, previewPlainMandap, previewStage, previewTruss, recalculateCalculation, saveCalculation } from "@/features/infra/api";
 import {
   BEAM_CHOICES,
   GRIDS,
@@ -78,6 +78,7 @@ type Errors = Partial<
     | "heightFt"
     | "runFt"
     | "pillars"
+    | "fabric"
     | "alongL"
     | "alongW"
     | "centreHeight"
@@ -105,6 +106,8 @@ export interface CalculatorFor {
   orderId?: string;
   /** The line, by what survives editing the quotation. */
   line: { productId: number; variantId?: number | null; functionName?: string | null };
+  /** The line's running feet, when it is priced per running foot. */
+  lineFeet?: number;
   /** How many of the structure the line is for; every material is multiplied by it. */
   units: number;
   /** The line's calculation this one replaces (Recalculate), if any, and where it took its material from. */
@@ -148,12 +151,13 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
   const [supportHeight, setSupportHeight] = useState(Number(i.supportHeightFt) !== Number(i.heightFt) ? str(i.supportHeightFt) : "");
   // Panelling
   const [runFt, setRunFt] = useState(str(i.runFt));
-  const [panelPillarHeight, setPanelPillarHeight] = useState(Number(i.pillarHeightFt) || 10);
+  const [panelPillarHeight, setPanelPillarHeight] = useState(Number(i.pillarHeightFt) || 12);
   const [beamChoice, setBeamChoice] = useState<"15" | "20" | "BOTH">(
     i.beams === "15" || i.beams === "B15" ? "15" : i.beams === "20" || i.beams === "B20" ? "20" : "BOTH",
   );
   const [pillarsBy, setPillarsBy] = useState<"spacing" | "count">(i.pillarCount != null ? "count" : "spacing");
   const [pillarValue, setPillarValue] = useState(str(i.pillarCount ?? i.spacingFt));
+  const [chosenFabric, setChosenFabric] = useState(str(i.fabricItemId));
   // Truss
   const [trussStyle, setTrussStyle] = useState<TrussStyle>(i.style === "LEHARIYA" ? "LEHARIYA" : "STANDARD");
   const [profile, setProfile] = useState<"9X9" | "12X12">(i.profile === "9X9" ? "9X9" : "12X12");
@@ -184,6 +188,10 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
   const [calculatedFor, setCalculatedFor] = useState<string | null>(null);
 
   const warehouses = useQuery({ queryKey: masterDataKeys.warehouses, queryFn: ({ signal }) => listWarehouses(signal) });
+  const infraItems = useQuery({ queryKey: infraKeys.items, queryFn: ({ signal }) => listInfraItems(signal), enabled: kind === "PANELLING" });
+  // The cloths a panelling can use, never the quoted panelling itself. The only one there is needs no choosing.
+  const fabrics = (infraItems.data ?? []).filter((item) => item.itemType === "FABRIC" && item.productFound && item.productId !== context.line.productId);
+  const fabricId = fabrics.some((f) => String(f.id) === chosenFabric) ? chosenFabric : fabrics.length === 1 ? String(fabrics[0].id) : "";
 
   function build(chosenHeight: string): Request | null {
     const next: Errors = {};
@@ -210,6 +218,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
       if (!isFeet(runFt)) next.runFt = "Feet, like 90";
       if (pillarsBy === "spacing" ? !isFeet(pillarValue) : !/^\d{1,3}$/.test(pillarValue.trim()) || Number(pillarValue) < 2)
         next.pillars = pillarsBy === "spacing" ? "Feet, like 15" : "A whole number, 2 or more";
+      if (fabrics.length && !fabricId) next.fabric = "Choose the fabric";
     } else if (kind === "BARRICADE") {
       if (!isFeet(barricadeLength)) next.lengthFt = "Feet, like 10";
     } else {
@@ -260,6 +269,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
           pillarHeightFt: panelPillarHeight,
           beams: beamChoice,
           ...(pillarsBy === "spacing" ? { spacingFt: Number(pillarValue) } : { pillarCount: Number(pillarValue) }),
+          ...(fabricId ? { fabricItemId: Number(fabricId) } : {}),
         },
       };
     }
@@ -285,7 +295,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
         : request.kind === "STAGE"
           ? { ...request, preview: await previewStage({ ...request.setup, stage: request.inputs }) }
           : request.kind === "PANELLING"
-            ? { ...request, preview: await previewPanelling({ ...request.setup, panelling: request.inputs }) }
+            ? { ...request, preview: await previewPanelling({ ...request.setup, panelling: request.inputs, line: context.line }) }
             : request.kind === "BARRICADE"
               ? { ...request, preview: await previewBarricade({ ...request.setup, barricade: request.inputs, line: context.line }) }
               : { ...request, preview: await previewTruss({ ...request.setup, truss: request.inputs }) },
@@ -325,7 +335,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
 
   // The layouts shown belong to the inputs they were calculated from; editing the form afterwards asks for a new calculation.
   const fingerprint = (chosenHeight: string) =>
-    JSON.stringify({ kind, eventStart, eventEnd, warehouseId, useOthers, quotationId, orderId, lengthFt, widthFt, grid, pillarHeight, grouted, stageLength, stageWidth, stageHeight, interlocking, support, chosenHeight, runFt, panelPillarHeight, beamChoice, pillarsBy, pillarValue, trussStyle, profile, trussLength, trussWidth, trussHeight, alongL, alongW, centre, centreHeight, boxLength, boxWidth, circles, lineFeet, barricadeLength });
+    JSON.stringify({ kind, eventStart, eventEnd, warehouseId, useOthers, quotationId, orderId, lengthFt, widthFt, grid, pillarHeight, grouted, stageLength, stageWidth, stageHeight, interlocking, support, chosenHeight, runFt, panelPillarHeight, beamChoice, pillarsBy, pillarValue, fabricId, trussStyle, profile, trussLength, trussWidth, trussHeight, alongL, alongW, centre, centreHeight, boxLength, boxWidth, circles, lineFeet, barricadeLength });
   const stale = Boolean(result) && calculatedFor !== fingerprint(supportHeight);
 
   function run(chosenHeight = supportHeight) {
@@ -566,7 +576,12 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
           <Card className="space-y-4 p-4">
             <h2 className="text-sm font-semibold">Panelling</h2>
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Running length (ft)" required error={errors.runFt}>
+              <Field
+                label="Running length (ft)"
+                required
+                error={errors.runFt}
+                hint={context.lineFeet ? `The quotation line has ${context.lineFeet} ft. You can change it here.` : undefined}
+              >
                 {(props) => <Input {...props} inputMode="decimal" value={runFt} onChange={(e) => setRunFt(e.target.value)} placeholder="90" />}
               </Field>
               <Field label="Pillar height" required>
@@ -607,9 +622,29 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
                 )}
               </Field>
             </div>
-            <p className="text-xs text-muted-foreground">Pillars are normally grouted. Cross-supports are counted (half the pillars); their size is not known yet, so they are not checked against stock.</p>
+            {infraItems.data && !fabrics.length ? (
+              <p className="text-xs text-[var(--warning)]">
+                No fabric under Infra items yet: the running feet of fabric are counted, but all of it shows as to outsource. Add your cloth there as Fabric.
+              </p>
+            ) : (
+              <Field label="Fabric" required error={errors.fabric} hint="As long as the run, from this cloth's stock.">
+                {(props) => (
+                  <Select {...props} value={fabricId} onChange={(e) => setChosenFabric(e.target.value)} disabled={infraItems.isPending}>
+                    <option value="">{infraItems.isPending ? "Loading fabrics" : "Choose a fabric"}</option>
+                    {fabrics.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {[f.productName, f.variantName].filter(Boolean).join(" · ")}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Cross-supports are half the pillars, of the same height and from the same stock. How far beams overlap at a joint is set under Settings › Infra rules.
+            </p>
             <div className="flex justify-end">
-              <Button type="submit" disabled={calculate.isPending}>
+              <Button type="submit" disabled={calculate.isPending || infraItems.isPending}>
                 {calculate.isPending ? <Loader2 className="animate-spin" /> : <Calculator />}
                 Calculate
               </Button>
@@ -802,12 +837,12 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
                           {layout.best ? <Badge variant="success">Fewest beams</Badge> : null}
                         </h3>
                         <p className="text-sm text-muted-foreground">
-                          {layout.totalBeams} beams{layout.rows > 1 ? ` (${layout.beamsPerRow} a row, ${layout.rows} rows)` : ""} · {Number(layout.nominalFt)} ft
-                          nominal · {layout.jointsPerRow} joints of {Number(layout.overlapFt)} ft · covers {Number(layout.coveredFt)} ft, {Number(layout.spareFt)} ft
-                          spare
+                          {layout.totalBeams} beams{layout.rows > 1 ? ` (${layout.beamsPerRow} a row, ${layout.rows} rows)` : ""} · {ft(layout.nominalFt)} ft less{" "}
+                          {ft(layout.overlapPerRowFt)} ft of overlap ({layout.jointsPerRow} joint{layout.jointsPerRow === 1 ? "" : "s"} of {ft(layout.overlapFt)} ft) covers{" "}
+                          {ft(layout.coveredFt)} ft{Number(layout.spareFt) > 0 ? `, ${ft(layout.spareFt)} ft to spare` : ""}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          {layout.pillars} pillars, {Number(layout.spacingFt)} ft apart · {layout.crossSupports} cross-supports (not checked against stock)
+                          {layout.pillars} pillars, {ft(layout.spacingFt)} ft apart · {layout.crossSupports} cross-supports · {ft(layout.runFt)} ft of fabric
                         </p>
                       </div>
                       {canSave ? <SaveButton pending={save.isPending && save.variables?.layoutKey === layout.key} disabled={stale || save.isPending} onClick={() => save.mutate({ from: result, layoutKey: layout.key })} /> : null}

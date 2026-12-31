@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
  */
 export function StockTable({ stock, caption }: { stock: StockResult; caption?: string }) {
   const totals = stockTotals(stock.lines);
+  const withFabric = stock.lines.some((line) => line.itemType === "FABRIC");
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
@@ -52,7 +53,7 @@ export function StockTable({ stock, caption }: { stock: StockResult; caption?: s
               </TR>
             ))}
             <TR>
-              <TD className="font-medium">Total</TD>
+              <TD className="font-medium">{withFabric ? "Total pieces" : "Total"}</TD>
               <TD className="text-right font-medium tabular-nums">{totals.required}</TD>
               <TD className="text-right font-medium tabular-nums">{totals.selected}</TD>
               <TD className="text-right font-medium tabular-nums">{totals.others}</TD>

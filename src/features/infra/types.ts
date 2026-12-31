@@ -207,11 +207,16 @@ export interface PanellingLayout {
 }
 
 export interface PanellingInputs {
+  /** The length worked out: the quotation line's running feet, unless staff changed it. */
   runFt: number;
+  /** On a saved calculation: the running feet its quotation line had then. */
+  lineFt?: number | null;
   pillarHeightFt: number;
   beams: "15" | "20" | "BOTH";
   spacingFt?: number;
   pillarCount?: number;
+  /** The infra item that is the cloth; none while no cloth is under Infra items. */
+  fabricItemId?: number | null;
 }
 
 export interface PanellingPreview {
@@ -338,6 +343,8 @@ export interface CalculationSummary {
   quotationId?: string;
   orderId?: string;
   toOutsource: number;
+  /** Feet of fabric to source outside, apart from the pieces in toOutsource. */
+  fabricToOutsource: number;
   /** The linked quotation's or order's event date moved after this was saved. */
   eventDateChanged: boolean;
   createdAt: string;
@@ -366,7 +373,7 @@ export interface LineChange {
   units?: number | null;
   /** The quotation and the line have no date any more. */
   undated?: boolean;
-  /** A barricade line's running feet now, when they changed. */
+  /** A barricade or panelling line's running feet now, when they changed. */
   feet?: number | null;
 }
 

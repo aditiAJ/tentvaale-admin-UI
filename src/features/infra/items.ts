@@ -1,6 +1,6 @@
 // Pure helpers for the infra item master: no imports, so Node's test runner can read this file directly.
 
-export const ITEM_TYPES = ["PILLAR", "BEAM", "PLATFORM", "LEG", "H_FRAME", "TRUSS", "TRUSS_ARC", "BARRICADE"] as const;
+export const ITEM_TYPES = ["PILLAR", "BEAM", "PLATFORM", "LEG", "H_FRAME", "TRUSS", "TRUSS_ARC", "BARRICADE", "FABRIC"] as const;
 export type InfraItemType = (typeof ITEM_TYPES)[number];
 
 export const ITEM_TYPE_LABELS: Record<InfraItemType, string> = {
@@ -12,6 +12,7 @@ export const ITEM_TYPE_LABELS: Record<InfraItemType, string> = {
   TRUSS: "Truss",
   TRUSS_ARC: "Truss arc",
   BARRICADE: "Barricade",
+  FABRIC: "Fabric",
 };
 
 export const PROFILES = ["9X9", "12X12"] as const;
@@ -44,6 +45,9 @@ export function fieldsFor(type: InfraItemType, interlocking: boolean): SpecField
       return ["profile", "lengthFt"];
     case "TRUSS_ARC":
       return ["profile", "diameterFt", "arcsPerCircle"];
+    // The cloth of a panelling has no size: it is counted in running feet.
+    case "FABRIC":
+      return [];
   }
 }
 

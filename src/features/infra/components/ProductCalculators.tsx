@@ -55,7 +55,16 @@ function sizeText(size: ProductCalculators["size"]): string | null {
  * The calculator a product (or each variant) is worked out with on a quotation line (ADR-024): what it is, and the
  * size it will use. The size is the product's own length, width and height; a variant may carry its own.
  */
-export function ProductCalculatorsSection({ productId, variants }: { productId: string; variants: VariantOption[] }) {
+export function ProductCalculatorsSection({
+  productId,
+  variants,
+  perRunningFoot,
+}: {
+  productId: string;
+  variants: VariantOption[];
+  /** Priced per running foot: a panelling's length is then the quotation line's, not the product's. */
+  perRunningFoot: boolean;
+}) {
   const canManage = useCan("INFRA_MANAGE");
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<{ preset?: ProductCalculator } | null>(null);
@@ -90,7 +99,7 @@ export function ProductCalculatorsSection({ productId, variants }: { productId: 
                   {labelOf(preset.calcType)}
                   <span className="font-normal text-muted-foreground"> · {preset.variantName ?? "Product itself"}</span>
                 </p>
-                <p className="text-xs text-muted-foreground">{presetSummary(preset.calcType, preset.inputs)}</p>
+                <p className="text-xs text-muted-foreground">{presetSummary(preset.calcType, preset.inputs, preset.missing)}</p>
                 {preset.missing.length ? (
                   <p className="mt-1 text-xs text-[var(--warning)]">
                     The product has no {missingSides(preset.calcType, preset.missing)}: it will be asked for on the
@@ -125,6 +134,7 @@ export function ProductCalculatorsSection({ productId, variants }: { productId: 
         <ProductCalculatorDialog
           productId={productId}
           productSize={size}
+          perRunningFoot={perRunningFoot}
           preset={editing.preset}
           targets={editing.preset ? [] : free}
           onClose={() => setEditing(null)}
@@ -152,12 +162,14 @@ export function ProductCalculatorsSection({ productId, variants }: { productId: 
 function ProductCalculatorDialog({
   productId,
   productSize,
+  perRunningFoot,
   preset,
   targets,
   onClose,
 }: {
   productId: string;
   productSize: string | null;
+  perRunningFoot: boolean;
   preset?: ProductCalculator;
   /** Where a new one can go: the product itself and the variants without one. */
   targets: VariantOption[];
@@ -169,6 +181,7 @@ function ProductCalculatorDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const forVariant = target !== "";
+  const lineGivesRun = perRunningFoot && draft.calcType === "PANELLING";
   const set = <K extends keyof PresetDraft>(key: K, value: PresetDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   const save = useMutation({
@@ -289,7 +302,7 @@ function ProductCalculatorDialog({
         {forVariant ? (
           <div className="grid gap-4 sm:grid-cols-3">
             {PRESET_SIZE[draft.calcType].map((field) =>
-              field ? (
+              field && !(lineGivesRun && field.key === "runFt") ? (
                 <Field key={field.key} label={field.label} error={errors[field.key]} hint="Empty: the product's">
                   {(props) => (
                     <Input
@@ -305,11 +318,13 @@ function ProductCalculatorDialog({
           </div>
         ) : (
           <Alert
-            tone={productSize ? "info" : "warning"}
+            tone={productSize || lineGivesRun ? "info" : "warning"}
             title={
-              productSize
-                ? `Size from the product: ${productSize}`
-                : "This product has no length, width or height yet: add them with Edit product, or they are asked for on the quotation."
+              lineGivesRun
+                ? "The running feet come from the quotation line. Pillars are as high as the product, or 12 ft when it has no height."
+                : productSize
+                  ? `Size from the product: ${productSize}`
+                  : "This product has no length, width or height yet: add them with Edit product, or they are asked for on the quotation."
             }
           />
         )}

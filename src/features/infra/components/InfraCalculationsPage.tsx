@@ -18,7 +18,7 @@ import {
   releaseCalculation,
 } from "@/features/infra/api";
 import { OUTSOURCING_STATUS_LABELS } from "@/features/infra/outsourcing";
-import { SOURCE_LABELS, STATUS_LABELS, dayLabel, lineChangeText, platformSummary, rangeLabel } from "@/features/infra/calcs";
+import { SOURCE_LABELS, STATUS_LABELS, dayLabel, lineChangeText, outsideText, platformSummary, rangeLabel } from "@/features/infra/calcs";
 import type {
   BarricadeInputs,
   BarricadeLayout,
@@ -121,7 +121,7 @@ function CalculationList() {
                   </TD>
                   <TD>{rangeLabel(c.eventStart, c.eventEnd)}</TD>
                   <TD>{c.warehouseName}</TD>
-                  <TD className="text-right tabular-nums">{c.toOutsource}</TD>
+                  <TD className="text-right tabular-nums">{outsideText(c) || 0}</TD>
                   <TD>
                     <div className="flex flex-wrap gap-1">
                       {c.replacedById ? <Badge variant="outline">Recalculated</Badge> : <StatusBadge status={c.status} />}
@@ -537,8 +537,9 @@ function SizeText({
     const l = layout as PanellingLayout;
     return (
       <>
-        {Number(i.runFt)} ft run, {i.pillarHeightFt} ft pillars; {l.label}: {l.totalBeams} beams, {l.pillars} pillars {Number(l.spacingFt)} ft apart,{" "}
-        {l.crossSupports} cross-supports (not stocked)
+        {Number(i.runFt)} ft run{i.lineFt && Number(i.lineFt) !== Number(i.runFt) ? ` (the line had ${Number(i.lineFt)} ft)` : ""}, {i.pillarHeightFt} ft pillars; {l.label}: {l.totalBeams} beams
+        {l.jointsPerRow ? ` overlapping ${Number(l.overlapFt)} ft at each joint` : ""}, {l.pillars} pillars {Number(l.spacingFt)} ft apart,{" "}
+        {l.crossSupports} cross-supports, {Number(l.runFt)} ft of fabric
       </>
     );
   }
