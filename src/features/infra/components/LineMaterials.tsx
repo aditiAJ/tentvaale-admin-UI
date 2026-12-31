@@ -23,6 +23,8 @@ export interface MaterialsLine {
   productName: string;
   /** How many of the structure: the quantity of a line priced by the piece, otherwise 1. */
   units: number;
+  /** The running feet of a line priced per running foot, which a barricade is worked out from. */
+  feet?: number;
   /** How many lines of the same product, variant and function share the calculation (their quantities add up). */
   shared?: number;
   rentalDays: number;
@@ -33,9 +35,9 @@ export interface MaterialsLine {
 type MaterialsLink = { quotationId?: string; orderId?: string };
 
 /**
- * Under a quotation line for a mandap, stage, panelling or truss product (ADR-024): "Work out materials", or the line's
- * calculation with its status, what moved on the line since ("Check materials", shown, never followed), and Recalculate,
- * Hold and Release. It works on the saved quotation, so it waits while the form has unsaved changes.
+ * Under a quotation line for a mandap, stage, panelling, truss or barricade product (ADR-024): "Work out materials", or
+ * the line's calculation with its status, what moved on the line since ("Check materials", shown, never followed), and
+ * Recalculate, Hold and Release. It works on the saved quotation, so it waits while the form has unsaved changes.
  */
 export function LineMaterials({
   link,
@@ -124,7 +126,8 @@ export function LineMaterials({
       </Link>
       {(line.shared ?? 1) > 1 ? (
         <p className="text-[0.7rem] text-muted-foreground">
-          Covers {line.shared} lines of this product and function together{line.units > 1 ? `, ${line.units} in all` : ""}.
+          Covers {line.shared} lines of this product and function together
+          {saved.calcType === "BARRICADE" && line.feet ? `, ${line.feet} ft in all` : line.units > 1 ? `, ${line.units} in all` : ""}.
         </p>
       ) : null}
       {saved.lineChange ? (
@@ -290,7 +293,8 @@ function MaterialsDialog({
           <InfraCalculatorPanel
             context={{
               calcType: calculator.calcType,
-              inputs: calculator.inputs,
+              // A barricade's feet are the line's as it is now, also when recalculating.
+              inputs: calculator.calcType === "BARRICADE" ? { ...calculator.inputs, runFt: line.feet } : calculator.inputs,
               eventStart: start,
               eventEnd: end,
               quotationId: link.quotationId,

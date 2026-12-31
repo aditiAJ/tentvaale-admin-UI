@@ -29,6 +29,8 @@ export interface InfraItem {
   diameterFt?: number;
   arcsPerCircle?: number;
   stock: number;
+  /** A barricade's stock in running feet, as its product keeps it; `stock` is then whole barricades. */
+  stockFeet?: number | null;
   warehouses: InfraWarehouseStock[];
 }
 
@@ -263,6 +265,30 @@ export interface TrussPreview {
   layouts: { layout: TrussLayout; stock: StockResult; unconfirmedRules: string[] }[];
 }
 
+export interface BarricadeInputs {
+  /** The quotation line's running feet. */
+  runFt: number;
+  /** The length of one barricade. */
+  lengthFt: number;
+}
+
+export interface BarricadeLayout {
+  key: string;
+  label: string;
+  runFt: number;
+  lengthFt: number;
+  pieces: number;
+  coveredFt: number;
+  spareFt: number;
+  lines: RequirementLine[];
+  rulesUsed: string[];
+}
+
+export interface BarricadePreview {
+  linkLabel?: string;
+  layouts: { layout: BarricadeLayout; stock: StockResult; unconfirmedRules: string[] }[];
+}
+
 export interface PreviewLayout {
   layout: MandapLayout;
   stock: StockResult;
@@ -340,6 +366,8 @@ export interface LineChange {
   units?: number | null;
   /** The quotation and the line have no date any more. */
   undated?: boolean;
+  /** A barricade line's running feet now, when they changed. */
+  feet?: number | null;
 }
 
 export interface AllocationLine {
@@ -379,8 +407,8 @@ export interface CalculationDetail {
   eventStart: string;
   eventEnd: string;
   /** MandapInputs for a plain mandap, StageInputs for a stage: see calcType. */
-  inputs: MandapInputs | StageInputs | PanellingInputs | TrussInputs;
-  layout: MandapLayout | StageLayout | PanellingLayout | TrussLayout;
+  inputs: MandapInputs | StageInputs | PanellingInputs | TrussInputs | BarricadeInputs;
+  layout: MandapLayout | StageLayout | PanellingLayout | TrussLayout | BarricadeLayout;
   requirement: { id: number; key: string; itemType: string; sizeLabel: string; structuralUse?: string; required: number }[];
   allocation: AllocationLine[];
   reserved: Reservation[];
@@ -497,7 +525,7 @@ export interface ProductCalculator {
   /** Null for the product itself. */
   variantId?: number | null;
   variantName?: string | null;
-  calcType: "PLAIN_MANDAP" | "STAGE" | "PANELLING" | "TRUSS";
+  calcType: "PLAIN_MANDAP" | "STAGE" | "PANELLING" | "TRUSS" | "BARRICADE";
   settings: Record<string, unknown>;
   /** The calculator's input, size filled in from the product (or the variant's own size). */
   inputs: Record<string, unknown>;

@@ -6,7 +6,7 @@ import { Calculator, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/features/auth";
 import { listWarehouses, masterDataKeys } from "@/features/master-data/api";
-import { calculationKeys, previewPanelling, previewPlainMandap, previewStage, previewTruss, recalculateCalculation, saveCalculation } from "@/features/infra/api";
+import { calculationKeys, previewBarricade, previewPanelling, previewPlainMandap, previewStage, previewTruss, recalculateCalculation, saveCalculation } from "@/features/infra/api";
 import {
   BEAM_CHOICES,
   GRIDS,
@@ -24,6 +24,8 @@ import {
   type SizeSuggestion,
 } from "@/features/infra/calcs";
 import type {
+  BarricadeInputs,
+  BarricadePreview,
   CalculationDetail,
   EventSetupInput,
   MandapInputs,
@@ -53,17 +55,19 @@ import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type Kind = "PLAIN_MANDAP" | "STAGE" | "PANELLING" | "TRUSS";
+type Kind = "PLAIN_MANDAP" | "STAGE" | "PANELLING" | "TRUSS" | "BARRICADE";
 type Request =
   | { kind: "PLAIN_MANDAP"; setup: EventSetupInput; inputs: MandapInputs }
   | { kind: "STAGE"; setup: EventSetupInput; inputs: StageInputs }
   | { kind: "PANELLING"; setup: EventSetupInput; inputs: PanellingInputs }
-  | { kind: "TRUSS"; setup: EventSetupInput; inputs: TrussInputs };
+  | { kind: "TRUSS"; setup: EventSetupInput; inputs: TrussInputs }
+  | { kind: "BARRICADE"; setup: EventSetupInput; inputs: BarricadeInputs };
 type Result =
   | { kind: "PLAIN_MANDAP"; setup: EventSetupInput; inputs: MandapInputs; preview: MandapPreview }
   | { kind: "STAGE"; setup: EventSetupInput; inputs: StageInputs; preview: StagePreview }
   | { kind: "PANELLING"; setup: EventSetupInput; inputs: PanellingInputs; preview: PanellingPreview }
-  | { kind: "TRUSS"; setup: EventSetupInput; inputs: TrussInputs; preview: TrussPreview };
+  | { kind: "TRUSS"; setup: EventSetupInput; inputs: TrussInputs; preview: TrussPreview }
+  | { kind: "BARRICADE"; setup: EventSetupInput; inputs: BarricadeInputs; preview: BarricadePreview };
 type Errors = Partial<
   Record<
     | "eventStart"
@@ -169,6 +173,9 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
       count: str(c.count ?? 1),
     })),
   );
+  // Barricade: the feet are the line's own, only the length of one can be typed.
+  const lineFeet = Number(i.runFt) || 0;
+  const [barricadeLength, setBarricadeLength] = useState(str(i.lengthFt));
   const setCircle = (i: number, change: Partial<CircleRow>) => setCircles(circles.map((c, j) => (j === i ? { ...c, ...change } : c)));
 
   const [errors, setErrors] = useState<Errors>({});
@@ -203,6 +210,8 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
       if (!isFeet(runFt)) next.runFt = "Feet, like 90";
       if (pillarsBy === "spacing" ? !isFeet(pillarValue) : !/^\d{1,3}$/.test(pillarValue.trim()) || Number(pillarValue) < 2)
         next.pillars = pillarsBy === "spacing" ? "Feet, like 15" : "A whole number, 2 or more";
+    } else if (kind === "BARRICADE") {
+      if (!isFeet(barricadeLength)) next.lengthFt = "Feet, like 10";
     } else {
       if (!isFeet(len)) next.lengthFt = kind === "PLAIN_MANDAP" ? "Feet, like 60" : "Feet, like 36";
       if (!isFeet(wid)) next.widthFt = kind === "PLAIN_MANDAP" ? "Feet, like 120" : "Feet, like 24";
@@ -254,6 +263,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
         },
       };
     }
+    if (kind === "BARRICADE") return { kind, setup, inputs: { runFt: lineFeet, lengthFt: Number(barricadeLength) } };
     return {
       kind,
       setup,
@@ -276,7 +286,9 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
           ? { ...request, preview: await previewStage({ ...request.setup, stage: request.inputs }) }
           : request.kind === "PANELLING"
             ? { ...request, preview: await previewPanelling({ ...request.setup, panelling: request.inputs }) }
-            : { ...request, preview: await previewTruss({ ...request.setup, truss: request.inputs }) },
+            : request.kind === "BARRICADE"
+              ? { ...request, preview: await previewBarricade({ ...request.setup, barricade: request.inputs, line: context.line }) }
+              : { ...request, preview: await previewTruss({ ...request.setup, truss: request.inputs }) },
     onSuccess: (done) => {
       setRefusal(null);
       setResult(done);
@@ -297,7 +309,9 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
             ? { ...from.setup, calcType: "STAGE", stage: from.inputs, layoutKey }
             : from.kind === "PANELLING"
               ? { ...from.setup, calcType: "PANELLING", panelling: from.inputs, layoutKey }
-              : { ...from.setup, calcType: "TRUSS", truss: from.inputs, layoutKey };
+              : from.kind === "BARRICADE"
+                ? { ...from.setup, calcType: "BARRICADE", barricade: from.inputs, layoutKey }
+                : { ...from.setup, calcType: "TRUSS", truss: from.inputs, layoutKey };
       return context.replaces ? recalculateCalculation(context.replaces, body) : saveCalculation(body, context.line);
     },
     onSuccess: (saved) => {
@@ -311,7 +325,7 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
 
   // The layouts shown belong to the inputs they were calculated from; editing the form afterwards asks for a new calculation.
   const fingerprint = (chosenHeight: string) =>
-    JSON.stringify({ kind, eventStart, eventEnd, warehouseId, useOthers, quotationId, orderId, lengthFt, widthFt, grid, pillarHeight, grouted, stageLength, stageWidth, stageHeight, interlocking, support, chosenHeight, runFt, panelPillarHeight, beamChoice, pillarsBy, pillarValue, trussStyle, profile, trussLength, trussWidth, trussHeight, alongL, alongW, centre, centreHeight, boxLength, boxWidth, circles });
+    JSON.stringify({ kind, eventStart, eventEnd, warehouseId, useOthers, quotationId, orderId, lengthFt, widthFt, grid, pillarHeight, grouted, stageLength, stageWidth, stageHeight, interlocking, support, chosenHeight, runFt, panelPillarHeight, beamChoice, pillarsBy, pillarValue, trussStyle, profile, trussLength, trussWidth, trussHeight, alongL, alongW, centre, centreHeight, boxLength, boxWidth, circles, lineFeet, barricadeLength });
   const stale = Boolean(result) && calculatedFor !== fingerprint(supportHeight);
 
   function run(chosenHeight = supportHeight) {
@@ -601,6 +615,25 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
               </Button>
             </div>
           </Card>
+        ) : kind === "BARRICADE" ? (
+          <Card className="space-y-4 p-4">
+            <h2 className="text-sm font-semibold">Barricade</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Running feet" hint="From the quotation line.">
+                {(props) => <Input {...props} value={`${lineFeet} ft`} readOnly className="cursor-not-allowed bg-muted" />}
+              </Field>
+              <Field label="Length of one barricade (ft)" required error={errors.lengthFt} hint="From the product.">
+                {(props) => <Input {...props} inputMode="decimal" value={barricadeLength} onChange={(e) => setBarricadeLength(e.target.value)} placeholder="10" />}
+              </Field>
+            </div>
+            <p className="text-xs text-muted-foreground">The running feet divided by the length of one, always rounded up to a whole barricade.</p>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={calculate.isPending}>
+                {calculate.isPending ? <Loader2 className="animate-spin" /> : <Calculator />}
+                Calculate
+              </Button>
+            </div>
+          </Card>
         ) : (
           <Card className="space-y-4 p-4">
             <h2 className="text-sm font-semibold">Stage platform</h2>
@@ -707,7 +740,11 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
         <section aria-label="Layouts" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold">
-              {result.preview.layouts.length === 1 ? "1 layout fits" : `${result.preview.layouts.length} layouts fit`}
+              {result.kind === "BARRICADE"
+                ? "Barricades needed"
+                : result.preview.layouts.length === 1
+                  ? "1 layout fits"
+                  : `${result.preview.layouts.length} layouts fit`}
             </h2>
             {result.preview.linkLabel ? <Badge variant="outline">For {result.preview.linkLabel}</Badge> : null}
           </div>
@@ -777,6 +814,24 @@ export function InfraCalculatorPanel({ context, onSaved }: { context: Calculator
                     </div>
                     <RuleBadges codes={unconfirmedRules} />
                     <PanellingDrawing layout={layout} />
+                    <StockTable stock={stock} />
+                  </Card>
+                ))
+              : result.kind === "BARRICADE"
+              ? result.preview.layouts.map(({ layout, stock }) => (
+                  <Card key={layout.key} className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold">
+                          {layout.pieces} barricade{layout.pieces === 1 ? "" : "s"} of {ft(layout.lengthFt)} ft
+                        </h3>
+                        <p className="text-sm text-muted-foreground">
+                          {ft(layout.runFt)} ft ÷ {ft(layout.lengthFt)} ft · covers {ft(layout.coveredFt)} ft
+                          {Number(layout.spareFt) > 0 ? `, ${ft(layout.spareFt)} ft to spare` : ""}
+                        </p>
+                      </div>
+                      {canSave ? <SaveButton pending={save.isPending && save.variables?.layoutKey === layout.key} disabled={stale || save.isPending} onClick={() => save.mutate({ from: result, layoutKey: layout.key })} /> : null}
+                    </div>
                     <StockTable stock={stock} />
                   </Card>
                 ))

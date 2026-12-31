@@ -720,8 +720,8 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
     }),
   });
 
-  // Materials for a mandap, stage, panelling or truss line (ADR-024): worked out for the saved quotation, or for the
-  // order while an order is being edited (its calculations moved to it when it was made).
+  // Materials for a mandap, stage, panelling, truss or barricade line (ADR-024): worked out for the saved quotation, or
+  // for the order while an order is being edited (its calculations moved to it when it was made).
   const seesInfra = useCan("INFRA_VIEW");
   const infraLink = revision ? { orderId: revision.orderId } : existing ? { quotationId: existing.id } : null;
   const calculators = useQuery({
@@ -755,6 +755,7 @@ export function QuotationForm({ existing, revision }: { existing?: QuotationView
       variantId: line.variantId || undefined,
       productName: productsById.get(line.productId!)?.name ?? "this line",
       units: shared.units,
+      feet: rateType === "RFt" ? shared.total : undefined,
       shared: shared.count,
       rentalDays: shared.rentalDays,
       functionName: fn?.name || undefined,

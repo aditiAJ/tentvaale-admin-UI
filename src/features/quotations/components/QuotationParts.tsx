@@ -406,8 +406,9 @@ function LineRows({
                 </TD>
                 {stocks ? (
                   <TD>
-                    <div className="flex items-center gap-3">
-                      <div className="min-w-0 flex-1">
+                    {/* Saved materials take two buttons: without room beside the stock they go under it, never over it. */}
+                    <div className="flex items-center gap-x-3 gap-y-1.5 has-[a]:flex-wrap">
+                      <div className="flex-1">
                         <InventoryChip
                           stock={stocks.get(line.id) ?? { checkable: false, needsDate: false, pending: false, failed: false }}
                         />
@@ -472,8 +473,8 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
         ]),
       )
     : undefined;
-  // Materials for a mandap, stage, panelling or truss line (ADR-024), while the quotation can still be acted on; once it
-  // is an order, its calculations belong to the order and are worked on there.
+  // Materials for a mandap, stage, panelling, truss or barricade line (ADR-024), while the quotation can still be acted
+  // on; once it is an order, its calculations belong to the order and are worked on there.
   const seesInfra = useCan("INFRA_VIEW") && showStock;
   const calculators = useQuery({
     queryKey: ["infra", "calculators"],
@@ -503,6 +504,7 @@ export function LinesByFunction({ quotation, plan }: { quotation: QuotationView;
               variantId: line.variantId ? String(line.variantId) : undefined,
               productName: line.productName,
               units: shared.units,
+              feet: line.rateType === "RFt" ? shared.total : undefined,
               shared: shared.count,
               rentalDays: shared.rentalDays,
               functionName: line.functionName ?? undefined,

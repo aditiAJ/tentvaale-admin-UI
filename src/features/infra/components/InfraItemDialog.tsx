@@ -117,8 +117,8 @@ export function InfraItemDialog({ existing, onClose }: { existing?: InfraItem; o
     });
   }
 
-  const feetInput = (field: "heightFt" | "lengthFt" | "widthFt" | "diameterFt", label: string) => (
-    <Field key={field} label={label} required error={errors[field]}>
+  const feetInput = (field: "heightFt" | "lengthFt" | "widthFt" | "diameterFt", label: string, whenEmpty?: string) => (
+    <Field key={field} label={label} required={!whenEmpty} error={errors[field]} hint={whenEmpty}>
       {(props) => (
         <Input {...props} inputMode="decimal" value={draft[field]} onChange={(e) => set(field, e.target.value)} placeholder="12" />
       )}
@@ -200,6 +200,8 @@ export function InfraItemDialog({ existing, onClose }: { existing?: InfraItem; o
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map((field) => {
             if (field === "heightFt" || field === "diameterFt") return feetInput(field, FEET_LABELS[field]!);
+            if (field === "lengthFt" && draft.itemType === "BARRICADE")
+              return feetInput(field, "Length of one barricade (ft)", "Empty: the product's own length");
             if (field === "lengthFt") return feetInput(field, draft.itemType === "PLATFORM" ? "Long side (ft)" : "Length (ft)");
             if (field === "widthFt") return feetInput(field, "Short side (ft)");
             if (field === "profile")

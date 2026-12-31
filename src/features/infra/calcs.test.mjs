@@ -111,6 +111,11 @@ test("a product's calculator settings: own fields only, a size only for a varian
   assert.equal(presetSummary("STAGE", { heightFt: 3, interlocking: true, support: "LEGS" }), "? × ? ft, 3 ft high, interlocking, on legs");
   assert.equal(missingSides("STAGE", ["lengthFt", "widthFt"]), "length and width");
   assert.equal(missingSides("PANELLING", ["pillarHeightFt"]), "height");
+
+  assert.deepEqual(presetSettings(presetDraft("BARRICADE"), false), { settings: {} }, "a barricade has only its length, the product's own");
+  assert.deepEqual(presetSettings({ ...presetDraft("BARRICADE"), size: { lengthFt: "8" } }, true), { settings: { lengthFt: 8 } });
+  assert.equal(presetSummary("BARRICADE", { lengthFt: 10 }), "10 ft each, running feet from the quotation line");
+  assert.equal(missingSides("BARRICADE", ["lengthFt"]), "length");
 });
 
 test("a saved calculation belongs to its quotation line by product, variant and function; the line's last day", () => {
@@ -127,6 +132,7 @@ test("a saved calculation belongs to its quotation line by product, variant and 
 test("what moved on a calculation's quotation line, in words", () => {
   assert.equal(lineChangeText({ gone: true }), "its quotation line is no longer on the quotation");
   assert.equal(lineChangeText({ gone: false, units: 3 }), "the line is for 3 now");
+  assert.equal(lineChangeText({ gone: false, feet: 125 }), "the line is for 125 ft now");
   assert.match(lineChangeText({ gone: false, start: "2027-03-05", end: "2027-03-07", units: 3 }), /^the line's days are now .+, and it is for 3 now$/);
 });
 
@@ -138,6 +144,6 @@ test("lines of the same product, variant and function share one calculation: qua
     { productId: "64", variantId: "", functionName: "Wedding", quantity: 7, rentalDays: 4 },
   ];
   const of = { productId: "63", variantId: "", functionName: "Wedding" };
-  assert.deepEqual(sharedLines(lines, of, true), { count: 2, units: 5, rentalDays: 2 });
-  assert.deepEqual(sharedLines(lines, of, false), { count: 2, units: 1, rentalDays: 2 });
+  assert.deepEqual(sharedLines(lines, of, true), { count: 2, units: 5, total: 5, rentalDays: 2 });
+  assert.deepEqual(sharedLines(lines, of, false), { count: 2, units: 1, total: 5, rentalDays: 2 }, "running feet add up too");
 });

@@ -5,6 +5,7 @@ export const CALCULATORS = [
   { key: "STAGE", label: "Stage platform", ready: true },
   { key: "PANELLING", label: "Panelling", ready: true },
   { key: "TRUSS", label: "Truss mandap", ready: true },
+  { key: "BARRICADE", label: "Barricade", ready: true },
 ] as const;
 
 export const GRIDS = [
@@ -282,6 +283,8 @@ export const PRESET_SIZE: Record<CalcKey, ({ key: string; label: string; whole?:
   STAGE: [{ key: "lengthFt", label: "Length (ft)" }, { key: "widthFt", label: "Width (ft)" }, { key: "heightFt", label: "Stage height (ft)" }],
   PANELLING: [{ key: "runFt", label: "Running length (ft)" }, null, { key: "pillarHeightFt", label: "Pillar height (ft)", whole: true }],
   TRUSS: [{ key: "lengthFt", label: "Length (ft)" }, { key: "widthFt", label: "Width (ft)" }, { key: "heightFt", label: "Pillar height (ft)" }],
+  // The running feet are the quotation line's own.
+  BARRICADE: [{ key: "lengthFt", label: "Length of one (ft)" }, null, null],
 };
 
 /** What the settings form holds; only the calculator's own fields are sent. */
@@ -409,6 +412,9 @@ export function presetSummary(calcType: CalcKey, inputs: Record<string, unknown>
       if (inputs.centre === "POLE") parts.push("centre pole");
       if (inputs.centre === "BOX") parts.push("centre box");
       break;
+    case "BARRICADE":
+      parts.push(`${side("lengthFt")} ft each`, "running feet from the quotation line");
+      break;
   }
   return parts.join(", ");
 }
@@ -449,24 +455,27 @@ export function lineChangeText(change: {
   end?: string | null;
   units?: number | null;
   undated?: boolean;
+  feet?: number | null;
 }): string {
   if (change.gone) return "its quotation line is no longer on the quotation";
   const parts: string[] = [];
   if (change.undated) parts.push("the line has no date now");
   if (change.start) parts.push(`the line's days are now ${rangeLabel(change.start, change.end ?? change.start)}`);
   if (change.units != null) parts.push(`${parts.length ? "it" : "the line"} is for ${change.units} now`);
+  if (change.feet != null) parts.push(`${parts.length ? "it" : "the line"} is for ${change.feet} ft now`);
   return parts.join(", and ");
 }
 
 /**
  * The lines that share one calculation (the same product, variant and function): how many there are, how many structures
- * they add up to (for lines priced by the piece; one otherwise) and the longest hire. Mirrors the backend's lineChange.
+ * they add up to (for lines priced by the piece; one otherwise), their quantities added up (the running feet of a
+ * barricade) and the longest hire. Mirrors the backend's lineChange.
  */
 export function sharedLines(
   lines: { productId?: string | number | null; variantId?: string | number | null; functionName?: string | null; quantity: string | number; rentalDays: string | number }[],
   of: { productId: string | number; variantId?: string | number | null; functionName?: string | null },
   byPiece: boolean,
-): { count: number; units: number; rentalDays: number } {
+): { count: number; units: number; total: number; rentalDays: number } {
   const same = lines.filter(
     (l) =>
       l.productId != null &&
@@ -475,9 +484,11 @@ export function sharedLines(
       (l.functionName?.trim() ?? "") === (of.functionName?.trim() ?? ""),
   );
   const whole = (n: string | number) => Math.max(0, Math.floor(Number(n) || 0));
+  const total = same.reduce((sum, l) => sum + whole(l.quantity), 0);
   return {
     count: same.length,
-    units: byPiece ? Math.max(1, same.reduce((sum, l) => sum + whole(l.quantity), 0)) : 1,
+    units: byPiece ? Math.max(1, total) : 1,
+    total,
     rentalDays: Math.max(1, ...same.map((l) => whole(l.rentalDays))),
   };
 }

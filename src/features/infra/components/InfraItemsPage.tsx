@@ -138,7 +138,10 @@ export function InfraItemsPage() {
                     )}
                   </TD>
                   <TD data-label="Stock" className="text-right align-top">
-                    <div className={cn("font-medium tabular-nums", item.stock === 0 && "text-muted-foreground")}>{item.stock}</div>
+                    <div className={cn("font-medium tabular-nums", item.stock === 0 && "text-muted-foreground")}>
+                      {item.stock}
+                      {item.stockFeet != null ? <span className="text-xs font-normal text-muted-foreground"> ({item.stockFeet} ft)</span> : null}
+                    </div>
                     {item.warehouses.length ? (
                       <div className="text-xs text-muted-foreground">
                         {item.warehouses.map((w) => `${w.warehouseName} ${w.quantity}`).join(" · ")}

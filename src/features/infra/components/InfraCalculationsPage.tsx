@@ -20,6 +20,8 @@ import {
 import { OUTSOURCING_STATUS_LABELS } from "@/features/infra/outsourcing";
 import { SOURCE_LABELS, STATUS_LABELS, dayLabel, lineChangeText, platformSummary, rangeLabel } from "@/features/infra/calcs";
 import type {
+  BarricadeInputs,
+  BarricadeLayout,
   CalculationDetail,
   MandapInputs,
   MandapLayout,
@@ -147,7 +149,7 @@ function CalculationList() {
           <EmptyState
             icon={<ClipboardList />}
             title="No saved calculations yet"
-            description="Use Work out materials on a quotation line for a mandap, stage, panelling or truss product."
+            description="Use Work out materials on a quotation line for a mandap, stage, panelling, truss or barricade product."
           />
         ) : null}
       </Card>
@@ -356,7 +358,7 @@ function CalculationDetailView({ id }: { id: number }) {
                 boxWidthFt={(calc.inputs as TrussInputs).boxWidthFt}
               />
             </>
-          ) : (
+          ) : calc.calcType === "BARRICADE" ? null : (
             <MandapDrawing layout={calc.layout as MandapLayout} lengthFt={(calc.inputs as MandapInputs).lengthFt} widthFt={(calc.inputs as MandapInputs).widthFt} />
           )}
           {calc.sameEvent.length ? (
@@ -506,9 +508,19 @@ function SizeText({
   layout,
 }: {
   calcType: string;
-  inputs: MandapInputs | StageInputs | PanellingInputs | TrussInputs;
-  layout: MandapLayout | StageLayout | PanellingLayout | TrussLayout;
+  inputs: CalculationDetail["inputs"];
+  layout: CalculationDetail["layout"];
 }) {
+  if (calcType === "BARRICADE") {
+    const i = inputs as BarricadeInputs;
+    const l = layout as BarricadeLayout;
+    return (
+      <>
+        {Number(i.runFt)} running ft: {l.pieces} barricade{l.pieces === 1 ? "" : "s"} of {Number(i.lengthFt)} ft
+        {Number(l.spareFt) > 0 ? `, ${Number(l.spareFt)} ft to spare` : ""}
+      </>
+    );
+  }
   if (calcType === "TRUSS") {
     const i = inputs as TrussInputs;
     const l = layout as TrussLayout;

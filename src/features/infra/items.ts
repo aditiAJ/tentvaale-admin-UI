@@ -1,6 +1,6 @@
 // Pure helpers for the infra item master: no imports, so Node's test runner can read this file directly.
 
-export const ITEM_TYPES = ["PILLAR", "BEAM", "PLATFORM", "LEG", "H_FRAME", "TRUSS", "TRUSS_ARC"] as const;
+export const ITEM_TYPES = ["PILLAR", "BEAM", "PLATFORM", "LEG", "H_FRAME", "TRUSS", "TRUSS_ARC", "BARRICADE"] as const;
 export type InfraItemType = (typeof ITEM_TYPES)[number];
 
 export const ITEM_TYPE_LABELS: Record<InfraItemType, string> = {
@@ -11,6 +11,7 @@ export const ITEM_TYPE_LABELS: Record<InfraItemType, string> = {
   H_FRAME: "H-frame",
   TRUSS: "Truss",
   TRUSS_ARC: "Truss arc",
+  BARRICADE: "Barricade",
 };
 
 export const PROFILES = ["9X9", "12X12"] as const;
@@ -35,6 +36,7 @@ export function fieldsFor(type: InfraItemType, interlocking: boolean): SpecField
     case "H_FRAME":
       return ["heightFt"];
     case "BEAM":
+    case "BARRICADE":
       return ["lengthFt"];
     case "PLATFORM":
       return interlocking ? ["lengthFt", "widthFt", "interlocking"] : ["lengthFt", "widthFt", "interlocking", "legsEach", "hframesEach"];
@@ -99,7 +101,10 @@ export function buildSpec(draft: SpecDraft): { body: SpecBody } | { errors: Part
 
   for (const field of fieldsFor(draft.itemType, draft.interlocking)) {
     if (field === "heightFt") feet("heightFt", "height");
-    if (field === "lengthFt") feet("lengthFt", draft.itemType === "PLATFORM" ? "long side" : "length");
+    // A barricade left without a length is as long as its product; the server reads it.
+    if (field === "lengthFt" && !(draft.itemType === "BARRICADE" && !draft.lengthFt.trim())) {
+      feet("lengthFt", draft.itemType === "PLATFORM" ? "long side" : "length");
+    }
     if (field === "widthFt") feet("widthFt", "short side");
     if (field === "diameterFt") feet("diameterFt", "circle diameter");
     if (field === "interlocking") body.interlocking = draft.interlocking;

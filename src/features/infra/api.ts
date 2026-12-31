@@ -2,6 +2,8 @@ import { apiFetch } from "@/services/api-client";
 import type { SpecBody } from "./items";
 import type {
   AllocationOutcome,
+  BarricadeInputs,
+  BarricadePreview,
   CalculationLine,
   ListedCalculator,
   ResolvedCalculator,
@@ -64,12 +66,17 @@ export const previewPanelling = (input: { panelling: PanellingInputs } & EventSe
 export const previewTruss = (input: { truss: TrussInputs } & EventSetupInput) =>
   apiFetch<TrussPreview>(`${BASE}/truss/preview`, { method: "POST", body: input });
 
+/** The barricade is the line's own product, so the line goes with it. */
+export const previewBarricade = (input: { barricade: BarricadeInputs; line: CalculationLine } & EventSetupInput) =>
+  apiFetch<BarricadePreview>(`${BASE}/barricade/preview`, { method: "POST", body: input });
+
 export const saveCalculation = (
   input: (
     | { calcType: "PLAIN_MANDAP"; plainMandap: MandapInputs }
     | { calcType: "STAGE"; stage: StageInputs }
     | { calcType: "PANELLING"; panelling: PanellingInputs }
     | { calcType: "TRUSS"; truss: TrussInputs }
+    | { calcType: "BARRICADE"; barricade: BarricadeInputs }
   ) & { layoutKey: string } & EventSetupInput,
   line?: CalculationLine,
 ) =>

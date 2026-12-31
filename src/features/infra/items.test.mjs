@@ -27,6 +27,12 @@ test("a body carries only what the type uses", () => {
   });
 });
 
+test("a barricade without a length is as long as its product, which the server reads", () => {
+  assert.deepEqual(buildSpec(draft({ itemType: "BARRICADE" })), { body: { itemType: "BARRICADE" } });
+  assert.deepEqual(buildSpec(draft({ itemType: "BARRICADE", lengthFt: "10" })), { body: { itemType: "BARRICADE", lengthFt: 10 } });
+  assert.ok(buildSpec(draft({ itemType: "BARRICADE", lengthFt: "0" })).errors.lengthFt);
+});
+
 test("missing or wrong sizes are named by field", () => {
   assert.deepEqual(Object.keys(buildSpec(draft({ itemType: "BEAM" })).errors), ["lengthFt"]);
   assert.ok(buildSpec(draft({ itemType: "BEAM", lengthFt: "0" })).errors.lengthFt);
